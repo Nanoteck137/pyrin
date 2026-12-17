@@ -1,0 +1,307 @@
+# Pyrin API structure improvements
+
+Status: design + phased implementation. This document tracks structural
+improvements to pyrin identified while auditing the Watchbook API
+(`watchbook/docs/API_ENDPOINTS.md`).
+
+The goal is to make API contracts declarative in pyrin instead of being rebuilt
+in every consuming project: request binding, query/path/header schemas, auth
+metadata, response semantics, typed errors, and generated clients should all
+come from the same handler definition.
+
+## Current limitations
+
+Today a handler mainly declares `Method`, `Path`, `BodyType`, `ResponseType`
+and a `HandlerFunc`. Everything else is manual:
+
+- `Body[T](c)` handles JSON bodies, but path/query/header binding is manual
+  (`c.Param`, `URL.Query().Get`, `strconv`/`strconv.Parse...`).
+- Query params, path param types, headers, form constraints, auth/security
+  requirements, response status codes and per-route errors are missing from
+  `spark.ServerDef`.
+- `ApiHandler.Errors` exists but is not emitted into the generated spec.
+- `ApiHandler` always responds with `200` plus the JSON success envelope. Custom
+  statuses, headers, raw responses, streams and SSE require `NormalHandler`,
+  which drops out of typed client/spec generation.
+- Auth and role checks repeat inside every handler
+  (`User(app, c, RequireAdmin)` in Watchbook).
+- Raw JSON decoding errors from `Body[T]` become `500` instead of a structured
+  `400` validation error.
+- Form handlers require a JSON blob in a multipart field named `body`, and the
+  generated client takes raw `FormData`.
+- Cross-route checks (duplicate names/path conflicts, spec completeness) are
+  minimal.
+
+## Design principles
+
+1. **Declarative contract** — if the router uses it, the spec should know about
+   it, and generated clients should be able to type it.
+2. **Backward compatible by default** — new handler fields/helpers are
+   additive; existing handlers and generated clients keep working.
+3. **No application-specific policy** — pyrin exposes auth/security hooks and
+   metadata, but does not know Watchbook roles or business logic.
+4. **One binding/validation path** — path, query, header, JSON body and form
+   parsing produce the same structured validation errors.
+5. **Raw operations stay first-class** — files, streams, SSE and callbacks can
+   declare metadata and use typed clients where applicable.
+
+## 1. Typed request binding
+
+Add struct-tag binding helpers beside `Body[T]`:
+
+```go
+type GetJobsRequest struct {
+    Page    int    `query:"page,default=0"`
+    PerPage int    `query:"perPage,default=50"`
+    Status  string `query:"status"`
+}
+
+type GetMovieRequest struct {
+    MovieID string `path:"movieId"`
+}
+
+q, err := pyrin.Query[GetJobsRequest](c)
+params, err := pyrin.Params[GetMovieRequest](c)
+headers, err := pyrin.Headers[RequestHeaders](c)
+```
+
+Supported baseline types: `string`, `bool`, signed/unsigned ints, floats,
+pointers to scalars (nil when absent), and slices of scalars for repeated query
+values. Tags support `name`, `default=...`, and `-` to skip a field. Binding
+runs `Transform()` and `Validate()` using the same validation path as
+`Body[T]`.
+
+Metadata fields on handlers:
+
+```go
+type ApiHandler struct {
+    // existing fields...
+    QueryType   any
+    ParamsType  any
+    HeadersType any
+}
+```
+
+`FormApiHandler` gets the same request metadata. Missing/optional query and
+header fields are allowed; validation (`Validate`) decides requiredness.
+Binding failures return structured `VALIDATION_ERROR`/bad-request errors with
+field-level extras.
+
+Example design:
+
+```go
+root.Register(pyrin.ApiHandler{
+    Name:        "GetJobs",
+    Method:      http.MethodGet,
+    Path:        "/system/jobs",
+    QueryType:   GetJobsRequest{},
+    ResponseType: GetJobsResponse{},
+    HandlerFunc: func(c pyrin.Context) (any, error) {
+        req, err := pyrin.Query[GetJobsRequest](c)
+        if err != nil {
+            return nil, err
+        }
+        // ...
+    },
+})
+```
+
+## 2. Spec and OpenAPI fidelity
+
+Enrich `spark.Endpoint` and `spark.ServerDef` with optional metadata:
+
+```go
+type Endpoint struct {
+    Type    EndpointType `json:"type"`
+    Name    string       `json:"name"`
+    Method  string       `json:"method"`
+    Path    string       `json:"path"`
+    Response string      `json:"response,omitempty"`
+    Body     string      `json:"body,omitempty"`
+
+    Query   string   `json:"query,omitempty"`
+    Params  string   `json:"params,omitempty"`
+    Headers string   `json:"headers,omitempty"`
+    Errors  []string `json:"errors,omitempty"`
+    Tags    []string `json:"tags,omitempty"`
+
+    Security []string `json:"security,omitempty"`
+    Status   int      `json:"status,omitempty"`
+    Raw      string   `json:"raw,omitempty"`
+}
+```
+
+`CreateServerDef` registers `QueryType`/`ParamsType`/`HeadersType` structs into
+`structures` just like `BodyType`, resolves their names, and includes declared
+`Errors`. Later, add:
+
+- OpenAPI 3.1 export generated from `ServerDef` (canonical contract used by
+  docs and client generators).
+- Optional `Description`, `Deprecated`, form fields/files, and error code
+  mapping.
+
+This makes generated clients able to type query/path/header parameters instead
+of using `ExtraOptions.Query: Record<string, string>`.
+
+## 3. Groups, tags, security and route validation
+
+Add to `pyrin.Group` / route helpers:
+
+- nested groups: `group.Group("/series", ...)`
+- group/handler metadata: `Tags []string`, `Security []string` (or generic
+  metadata consumed by generators)
+- group-level middleware/security middleware helpers
+- registration helpers (`Get`, `Post`, `Patch`, `Put`, `Delete`)
+- validation in `CreateServerDef`:
+  - duplicate handler names
+  - duplicate normalized method+path
+  - empty required metadata (when desired)
+  - parameters declared in path are present in `ParamsType`
+  - unsupported/duplicate middleware metadata
+
+Watchbook can then define `admin := api.Group("/", RequireAdmin)` and generate
+auth requirements in the spec automatically instead of repeating role checks in
+each handler.
+
+Cross-reference existing pyrin issues: #38 (empty names), #40 (duplicate names),
+#41 (handler validation).
+
+## 4. First-class response handling
+
+Allow handlers to return explicit response semantics instead of forcing
+`NormalHandler`:
+
+```go
+return pyrin.Created(resource), nil
+return pyrin.NoContent(), nil
+return pyrin.RawResponse{
+    Status:      200,
+    ContentType: "video/mp4",
+    Body:        file,
+}
+return pyrin.Stream(headers, reader), nil
+```
+
+Design considerations:
+
+- Preserve the JSON success/error envelope for normal API handlers.
+- Add response metadata fields (`Status`, `Raw`, `Headers`, etc.) to the spec so
+  clients and docs know a route does not return the JSON envelope.
+- Keep `NormalHandler` for truly untyped/static routes, but let typed routes
+  opt into raw/stream responses without losing route registration metadata.
+- Add built-in helpers for `201 Created`, `202 Accepted`, `204 No Content`,
+  redirects and cookies while retaining access to `http.ResponseWriter` for
+  advanced cases.
+
+## 5. Error model improvements
+
+- Give `ErrorType` a default HTTP status mapping, or provide typed constructors
+  (`pyrin.BadRequest(...)`, `pyrin.Conflict(...)`, etc.).
+- Preserve the original cause for server logs while returning safe client error
+  fields (resolve the `TODO` in `error.go`).
+- Make `Body[T]`, `Query[T]`, `Params[T]` and `Headers[T]` return structured
+  `ValidationError` extras instead of raw decode/strconv errors becoming `500`.
+- Emit declared `Errors` into the spec and use them in generated clients.
+- Add request ID/correlation hook support (optional).
+
+Cross-reference existing pyrin issues: #44 (error handling from handlers),
+#46 (validation error structures).
+
+## 6. Pagination and query conventions
+
+Provide optional standard primitives:
+
+```go
+type PageParams struct {
+    Page    int `query:"page,default=0"`
+    PerPage int `query:"perPage,default=50"`
+}
+
+type Page struct {
+    Page       int `json:"page"`
+    PerPage    int `json:"perPage"`
+    TotalItems int `json:"totalItems"`
+    TotalPages int `json:"totalPages"`
+}
+```
+
+Or at minimum make query structs first-class so consuming projects can own
+filter/sort conventions consistently. This removes Watchbook's mixed
+`page`/`perPage` vs `limit`, `query` vs `term`, and differing default sizes.
+
+## 7. Multipart/form model
+
+- Allow a typed multipart request struct with values and file fields.
+- Support JSON body part without requiring the literal field name `body`, while
+  keeping backward compatibility.
+- Generate client helpers that build `FormData` from typed request fields/files
+  and enforce file count/size limits.
+- Emit form field/file constraints into the spec.
+- Add body size limits and better content-type validation.
+
+Cross-reference existing pyrin issue: #47 (generate TypeScript form methods).
+
+## 8. Runtime introspection and testing
+
+- Expose the underlying `http.Handler` / `ServeHTTP` and route metadata at
+  runtime for `httptest` based tests.
+- Add in-process test helpers and context helpers for request-scoped values
+  (auth user, request ID, etc.).
+- Provide a `pyrin routes`/spec validation mode that fails CI when generated
+  spec/clients are stale or routes lack metadata.
+- Use the same route metadata to generate API endpoint inventories and OpenAPI
+  docs.
+
+Cross-reference existing pyrin issues: #6 (tests), #22 (SSE), #27 (normal
+handler codegen).
+
+## 9. Generated client improvements
+
+Once the spec carries the extra metadata:
+
+- TypeScript: typed query/path/header params, form-data helper methods, typed
+  error handling, raw/stream responses.
+- Go: context-aware requests, typed query param structs/helpers, typed errors,
+  stream/raw response helpers.
+- Dart: parity for query/path/form metadata.
+- Ensure generators either consume the OpenAPI output or `ServerDef` with the
+  enriched fields (keep `misc/pyrin.json` compatible for existing consumers).
+
+## Phased implementation plan
+
+### Phase 1 — Request binding and spec metadata (start here)
+- [ ] Add `Query`, `Params`, `Headers` binding helpers with reflection/tag
+      parsing, defaults, slices/pointers, `Transform`/`Validate`.
+- [ ] Add `QueryType`, `ParamsType`, `HeadersType` fields to handlers/routes.
+- [ ] Emit query/params/headers/errors metadata in `ServerDef`/`Endpoint`.
+- [ ] Wrap JSON decode errors into structured validation errors.
+- [ ] Validate duplicate endpoint names in `CreateServerDef`.
+- [ ] Add unit tests for binding, metadata extraction, error mapping.
+
+### Phase 2 — Groups, security metadata, response helper
+- [ ] Nested groups, tags/security metadata, registration helpers.
+- [ ] `Created`/`NoContent`/`RawResponse` response model + spec metadata.
+- [ ] Middleware/auth metadata support.
+
+### Phase 3 — Error model cleanup
+- [ ] Error type default status map / constructors.
+- [ ] Preserve error causes; unify validation errors across all binders.
+- [ ] Emit declared errors and map them in clients.
+
+### Phase 4 — Form, OpenAPI and client generation
+- [ ] Typed multipart request model and client form helpers.
+- [ ] OpenAPI 3.1 export.
+- [ ] Typed query/path/header params in generated Go/TS/Dart clients.
+- [ ] Pagination primitives or hooks.
+
+### Phase 5 — Introspection, testing and docs generation
+- [ ] Runtime route metadata and `httptest` helpers.
+- [ ] Spec validation/test harness and generated endpoint inventory.
+- [ ] Documentation site/OpenAPI page (optional).
+
+## Compatibility
+
+All Phase 1 changes should be additive: existing handlers, `Body[T]`,
+`NormalHandler`, `misc/pyrin.json`, and existing generated clients continue to
+work. New fields use `omitempty` so older consumers can ignore them. Version
+bumps remain a separate release step.
