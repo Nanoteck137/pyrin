@@ -30,6 +30,7 @@ const (
 	EndpointTypeApi    EndpointType = "api"
 	EndpointTypeForm   EndpointType = "form"
 	EndpointTypeNormal EndpointType = "normal"
+	EndpointTypeSSE    EndpointType = "sse"
 )
 
 type FormFileConstraint struct {

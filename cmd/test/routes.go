@@ -144,6 +144,47 @@ func registerRoutes(router pyrin.Router) {
 				return nil
 			},
 		},
+		pyrin.SSEHandler{
+			Name:        "Events",
+			Path:        "/events",
+			QueryType:   EchoQuery{},
+			HeadersType: EchoHeaders{},
+			Errors:      []pyrin.ErrorType{errEchoNotFound},
+			HandlerFunc: func(c pyrin.Context, stream *pyrin.SSEStream) error {
+				query, err := pyrin.Query[EchoQuery](c)
+				if err != nil {
+					return err
+				}
+				headers, err := pyrin.Headers[EchoHeaders](c)
+				if err != nil {
+					return err
+				}
+				if query.Message == "missing" {
+					return pyrin.NotFound(errEchoNotFound, "events not found")
+				}
+				if err := stream.Send(pyrin.SSEEvent{
+					ID:    "1",
+					Event: "connected",
+					Data:  stream.LastEventID(),
+				}); err != nil {
+					return err
+				}
+				if err := stream.SendJSON("echo", map[string]string{
+					"message":   query.Message,
+					"requestId": headers.RequestID,
+				}); err != nil {
+					return err
+				}
+				if err := stream.Comment("ping"); err != nil {
+					return err
+				}
+				return stream.Send(pyrin.SSEEvent{
+					ID:    "2",
+					Event: "multiline",
+					Data:  "line1\nline2",
+				})
+			},
+		},
 		pyrin.FormApiHandler{
 			Name:         "Upload",
 			Method:       http.MethodPost,

@@ -14,11 +14,12 @@ import (
 )
 
 type serverGroup struct {
-	router       chi.Router
-	errorHandler func(err error, w http.ResponseWriter, r *http.Request)
-	registry     *routeRegistry
-	prefix       string
-	metadata     GroupMetadata
+	router        chi.Router
+	errorHandler  func(err error, w http.ResponseWriter, r *http.Request)
+	errorCallback ErrorCallback
+	registry      *routeRegistry
+	prefix        string
+	metadata      GroupMetadata
 }
 
 func (g *serverGroup) Register(handlers ...Handler) {
@@ -154,6 +155,51 @@ func (g *serverGroup) Register(handlers ...Handler) {
 				Status:   h.Status,
 				Raw:      h.Raw,
 			})
+
+		case SSEHandler:
+			method := h.Method
+			if method == "" {
+				method = http.MethodGet
+			}
+			handlerFn := func(w http.ResponseWriter, r *http.Request) {
+				ctx := &wrapperContext{
+					w: w,
+					r: r,
+				}
+
+				stream, err := NewSSEStream(ctx)
+				if err != nil {
+					g.errorHandler(err, w, r)
+					return
+				}
+
+				err = h.HandlerFunc(ctx, stream)
+				if err != nil {
+					if stream.Started() {
+						if g.errorCallback != nil {
+							g.errorCallback(err)
+						}
+						return
+					}
+					g.errorHandler(err, w, r)
+				}
+			}
+
+			g.router.Method(
+				method,
+				convertPath(h.Path),
+				applyMiddlewares(http.HandlerFunc(handlerFn), h.Middlewares),
+			)
+			g.registry.add(RouteInfo{
+				Name:     h.Name,
+				Method:   method,
+				Path:     joinRoutePaths(g.prefix, h.Path),
+				Kind:     RouteKindSSE,
+				Tags:     mergeStringSlices(g.metadata.Tags, h.Tags),
+				Security: mergeStringSlices(g.metadata.Security, h.Security),
+				Raw:      "text/event-stream",
+				Errors:   append([]ErrorType(nil), h.Errors...),
+			})
 		}
 	}
 }
@@ -169,9 +215,10 @@ func applyMiddlewares(
 }
 
 type Server struct {
-	mux          *chi.Mux
-	errorHandler func(err error, w http.ResponseWriter, r *http.Request)
-	registry     *routeRegistry
+	mux           *chi.Mux
+	errorHandler  func(err error, w http.ResponseWriter, r *http.Request)
+	errorCallback ErrorCallback
+	registry      *routeRegistry
 }
 
 type ErrorCallback func(err error)
@@ -225,9 +272,10 @@ func NewServer(config *ServerConfig) *Server {
 	}
 
 	server := &Server{
-		mux:          mux,
-		errorHandler: errHandler,
-		registry:     &routeRegistry{},
+		mux:           mux,
+		errorHandler:  errHandler,
+		errorCallback: config.ErrorCallback,
+		registry:      &routeRegistry{},
 	}
 	if config.RegisterHandlers != nil {
 		config.RegisterHandlers(server)
@@ -266,10 +314,11 @@ func (s *Server) Group(
 	s.mux.Mount(prefix, sub)
 
 	return &serverGroup{
-		router:       sub,
-		errorHandler: s.errorHandler,
-		registry:     s.registry,
-		prefix:       prefix,
+		router:        sub,
+		errorHandler:  s.errorHandler,
+		errorCallback: s.errorCallback,
+		registry:      s.registry,
+		prefix:        prefix,
 	}
 }
 
@@ -286,10 +335,11 @@ func (g *serverGroup) Group(
 	g.router.Mount(prefix, sub)
 
 	return &serverGroup{
-		router:       sub,
-		errorHandler: g.errorHandler,
-		registry:     g.registry,
-		prefix:       joinRoutePaths(g.prefix, prefix),
+		router:        sub,
+		errorHandler:  g.errorHandler,
+		errorCallback: g.errorCallback,
+		registry:      g.registry,
+		prefix:        joinRoutePaths(g.prefix, prefix),
 		metadata: GroupMetadata{
 			Tags:     append([]string(nil), g.metadata.Tags...),
 			Security: append([]string(nil), g.metadata.Security...),
@@ -299,11 +349,12 @@ func (g *serverGroup) Group(
 
 func (g *serverGroup) WithMetadata(metadata GroupMetadata) Group {
 	return &serverGroup{
-		router:       g.router,
-		errorHandler: g.errorHandler,
-		registry:     g.registry,
-		prefix:       g.prefix,
-		metadata:     mergeGroupMetadata(g.metadata, metadata),
+		router:        g.router,
+		errorHandler:  g.errorHandler,
+		errorCallback: g.errorCallback,
+		registry:      g.registry,
+		prefix:        g.prefix,
+		metadata:      mergeGroupMetadata(g.metadata, metadata),
 	}
 }
 

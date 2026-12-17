@@ -652,6 +652,65 @@ func (g *DartGenerator) generateNormalEndpoint(
 	return nil
 }
 
+func (g *DartGenerator) generateSSEEndpoint(
+	w *spark.CodeWriter,
+	apiSpec *spark.APISpec,
+	e *spark.Endpoint,
+) error {
+	newPath, args := utils.ReplacePathArgs(e.Path, g.mapName, func(name string) string {
+		return "$" + name
+	})
+
+	name := g.mapName(strcase.ToLowerCamel(e.Name))
+	query := g.mapName(e.Query)
+	headers := g.mapName(e.Headers)
+
+	w.IndentWritef(
+		"AsyncResultDart<SSEStream, ApiError> %s(",
+		name,
+	)
+	for _, arg := range args {
+		w.Writef(
+			"%s %s, ",
+			g.pathParamType(apiSpec, e, arg),
+			arg,
+		)
+	}
+
+	w.Writef("{")
+	if query != "" {
+		w.Writef("%s? query, ", query)
+	}
+	if headers != "" {
+		w.Writef("%s? headers, ", headers)
+	}
+	w.Writef("RequestOptions? options")
+	w.Writef("}")
+
+	w.Writef(") async {\n")
+	w.Indent()
+
+	hasOptions := g.writeTypedOptions(w, apiSpec, e)
+	optionsArg := "options"
+	if hasOptions {
+		optionsArg = "requestOptions"
+	}
+
+	w.IndentWritef(
+		"final res = await requestSSE(\"%s\", \"%s\"",
+		e.Method,
+		newPath,
+	)
+	w.Writef(", options: %s", optionsArg)
+	w.Writef(");\n")
+	w.IndentWritef("return res;\n")
+
+	w.Unindent()
+	w.IndentWritef("}\n")
+
+	return nil
+}
+
 func (g *DartGenerator) generateUrlForEndpoint(
 	w *spark.CodeWriter,
 	apiSpec *spark.APISpec,
@@ -736,6 +795,11 @@ func (g *DartGenerator) generateClientCode(out io.Writer, apiSpec *spark.APISpec
 			}
 		case spark.EndpointTypeNormal:
 			err := g.generateNormalEndpoint(&w, apiSpec, &endpoint)
+			if err != nil {
+				return err
+			}
+		case spark.EndpointTypeSSE:
+			err := g.generateSSEEndpoint(&w, apiSpec, &endpoint)
 			if err != nil {
 				return err
 			}

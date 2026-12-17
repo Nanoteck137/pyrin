@@ -259,3 +259,75 @@ func TestCreateAPISpecNormalHandlerMetadata(t *testing.T) {
 		t.Fatal("HiddenRaw SkipClient = false, want true")
 	}
 }
+
+func TestCreateAPISpecSSEHandlerMetadata(t *testing.T) {
+	router := &Router{}
+	group := router.Group("/api")
+	group.Register(
+		pyrin.SSEHandler{
+			Name:        "Events",
+			Path:        "/events/:id",
+			QueryType:   specTestQuery{},
+			ParamsType:  specTestParams{},
+			HeadersType: specTestHeaders{},
+			Tags:        []string{"events"},
+			Security:    []string{"bearer"},
+			Errors:      []pyrin.ErrorType{"SSE_ERROR"},
+			HandlerFunc: func(c pyrin.Context, stream *pyrin.SSEStream) error {
+				return nil
+			},
+		},
+		pyrin.SSEHandler{
+			Name:       "HiddenEvents",
+			Path:       "/hidden-events",
+			SkipClient: true,
+			HandlerFunc: func(c pyrin.Context, stream *pyrin.SSEStream) error {
+				return nil
+			},
+		},
+	)
+
+	spec, err := CreateAPISpec(router, NameFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := make(map[string]Endpoint, len(spec.Endpoints))
+	for _, ep := range spec.Endpoints {
+		byName[ep.Name] = ep
+	}
+
+	events := byName["Events"]
+	if events.Type != EndpointTypeSSE ||
+		events.Method != http.MethodGet ||
+		events.Path != "/api/events/:id" ||
+		events.Query != "specTestQuery" ||
+		events.Params != "specTestParams" ||
+		events.Headers != "specTestHeaders" ||
+		events.Raw != "text/event-stream" ||
+		strings.Join(events.Tags, ",") != "events" ||
+		strings.Join(events.Security, ",") != "bearer" ||
+		strings.Join(events.Errors, ",") != "SSE_ERROR" {
+		t.Fatalf("sse endpoint = %#v", events)
+	}
+	if !byName["HiddenEvents"].SkipClient {
+		t.Fatal("HiddenEvents SkipClient = false, want true")
+	}
+
+	doc := spec.OpenAPI("Test", "1.0.0")
+	paths := doc["paths"].(map[string]any)
+	op := paths["/api/events/{id}"].(map[string]any)["get"].(map[string]any)
+	responses := op["responses"].(map[string]any)
+	okResponse := responses["200"].(map[string]any)
+	content := okResponse["content"].(map[string]any)
+	mediaType, exists := content["text/event-stream"].(map[string]any)
+	if !exists {
+		t.Fatalf("content = %#v", content)
+	}
+	schema := mediaType["schema"].(map[string]any)
+	if schema["type"] != "string" {
+		t.Fatalf("schema = %#v", schema)
+	}
+	if _, hasFormat := schema["format"]; hasFormat {
+		t.Fatalf("sse schema should not be binary: %#v", schema)
+	}
+}

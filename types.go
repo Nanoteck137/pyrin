@@ -108,6 +108,25 @@ type NormalHandler struct {
 
 func (h NormalHandler) handlerType() {}
 
+type SSEHandlerFunc func(c Context, stream *SSEStream) error
+
+type SSEHandler struct {
+	Name        string
+	Method      string
+	Path        string
+	QueryType   any
+	ParamsType  any
+	HeadersType any
+	Tags        []string
+	Security    []string
+	SkipClient  bool
+	Errors      []ErrorType
+	Middlewares []MiddlewareFunc
+	HandlerFunc SSEHandlerFunc
+}
+
+func (h SSEHandler) handlerType() {}
+
 type GroupMetadata struct {
 	Tags     []string
 	Security []string

@@ -1,6 +1,7 @@
 package spark
 
 import (
+	"net/http"
 	"strings"
 
 	"github.com/nanoteck137/pyrin"
@@ -79,6 +80,21 @@ type NormalRoute struct {
 }
 
 func (r NormalRoute) routeType() {}
+
+type SSERoute struct {
+	Name        string
+	Path        string
+	Method      string
+	QueryType   any
+	ParamsType  any
+	HeadersType any
+	ErrorTypes  []pyrin.ErrorType
+	Tags        []string
+	Security    []string
+	SkipClient  bool
+}
+
+func (r SSERoute) routeType() {}
 
 type RouteGroup struct {
 	Router   *Router
@@ -169,6 +185,23 @@ func (r *RouteGroup) Register(handlers ...pyrin.Handler) {
 				Security:    mergeStrings(r.Metadata.Security, h.Security),
 				Status:      h.Status,
 				Raw:         h.Raw,
+				SkipClient:  h.SkipClient,
+			})
+		case pyrin.SSEHandler:
+			method := h.Method
+			if method == "" {
+				method = http.MethodGet
+			}
+			r.Router.AddRoute(SSERoute{
+				Name:        h.Name,
+				Path:        joinPaths(r.Prefix, h.Path),
+				Method:      method,
+				QueryType:   h.QueryType,
+				ParamsType:  h.ParamsType,
+				HeadersType: h.HeadersType,
+				ErrorTypes:  h.Errors,
+				Tags:        mergeStrings(r.Metadata.Tags, h.Tags),
+				Security:    mergeStrings(r.Metadata.Security, h.Security),
 				SkipClient:  h.SkipClient,
 			})
 		}

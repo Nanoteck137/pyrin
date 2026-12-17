@@ -11,6 +11,7 @@ const (
 	RouteKindApi    RouteKind = "api"
 	RouteKindForm   RouteKind = "form"
 	RouteKindNormal RouteKind = "normal"
+	RouteKindSSE    RouteKind = "sse"
 )
 
 // RouteInfo describes a registered HTTP route for runtime introspection.

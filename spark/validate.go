@@ -13,6 +13,8 @@ func routeDetails(route Route) (EndpointType, string, string, string, error) {
 		return EndpointTypeForm, route.Name, route.Method, route.Path, nil
 	case NormalRoute:
 		return EndpointTypeNormal, route.Name, route.Method, route.Path, nil
+	case SSERoute:
+		return EndpointTypeSSE, route.Name, route.Method, route.Path, nil
 	default:
 		return "", "", "", "", fmt.Errorf("unimplemented route type: %T", route)
 	}

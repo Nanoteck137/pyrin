@@ -448,10 +448,7 @@ func openAPIResponses(endpoint Endpoint) map[string]any {
 			"description": "Raw response",
 			"content": map[string]any{
 				endpoint.Raw: map[string]any{
-					"schema": map[string]any{
-						"type":   "string",
-						"format": "binary",
-					},
+					"schema": rawResponseSchema(endpoint.Raw),
 				},
 			},
 		}
@@ -484,6 +481,18 @@ func openAPIResponses(endpoint Endpoint) map[string]any {
 
 	responses[statusKey] = map[string]any{"description": "Successful response"}
 	return responses
+}
+
+func rawResponseSchema(contentType string) map[string]any {
+	if strings.HasPrefix(contentType, "text/") ||
+		strings.Contains(contentType, "json") ||
+		strings.Contains(contentType, "xml") {
+		return map[string]any{"type": "string"}
+	}
+	return map[string]any{
+		"type":   "string",
+		"format": "binary",
+	}
 }
 
 func openAPISecurityScheme(name string) map[string]any {

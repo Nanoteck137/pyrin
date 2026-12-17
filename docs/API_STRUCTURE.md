@@ -20,9 +20,10 @@ and a `HandlerFunc`. Everything else is manual:
   requirements, response status codes and per-route errors are missing from
   `spark.APISpec`.
 - `ApiHandler.Errors` exists but is not emitted into the generated spec.
-- `ApiHandler` always responds with `200` plus the JSON success envelope. Custom
-  statuses, headers, raw responses, streams and SSE require `NormalHandler`,
-  which drops out of typed client/spec generation.
+- `ApiHandler` always responds with `200` plus the JSON success envelope;
+  custom statuses, headers, raw responses and streams required
+  `NormalHandler`, which dropped out of typed client/spec generation (normal
+  handlers now support metadata/codegen and SSE has a dedicated handler).
 - Auth and role checks repeat inside every handler
   (`User(app, c, RequireAdmin)` in Watchbook).
 - Raw JSON decoding errors from `Body[T]` become `500` instead of a structured
@@ -297,8 +298,8 @@ Implemented:
 Still planned: context helpers for request-scoped values, reusable test client
 helpers, and a CI staleness check that regenerates spec/clients and compares.
 
-Cross-reference existing pyrin issues: #6 (tests), #22 (SSE), #27 (normal
-handler codegen).
+Cross-reference existing pyrin issues: #6 (tests), #27 (normal handler
+codegen), #22 (SSE — implemented).
 
 ## 9. Generated client improvements
 
@@ -319,9 +320,30 @@ Implemented:
   - `NormalHandler.SkipClient` omits handlers from generated methods/URLs
 - `APISpec.OpenAPI`/`SaveOpenAPI` and `pyrin openapi` command; `cmd/test`
   writes `openapi.json` and `API_ENDPOINTS.md` alongside `pyrin.json`.
+- SSE handlers generate typed streaming client helpers:
+  - Go: `SSEStream` / `SSEEvent` via `RequestSSE` with `Next()` and `Close()`
+  - TypeScript: `SSEStream` async iterable via `requestSSE`, `ApiError`
+  - Dart: `SSEStream` event stream via `requestSSE`
+  - `SSEHandler.SkipClient` omits handlers from generated methods/URLs
 
-Still planned: context-aware Go requests, per-endpoint typed error unions and
-SSE event-stream helpers in typed clients (#22).
+Still planned: context-aware Go requests and per-endpoint typed error unions.
+
+## 10. Server-sent events
+
+Implemented:
+
+- `pyrin.SSEHandler` (defaults to `GET`, supports `QueryType`/`ParamsType`/
+  `HeadersType`, errors, tags, security and `SkipClient`).
+- `pyrin.SSEStream` with `Send`, `SendJSON`, `Comment`, `LastEventID` and
+  `Started`; flushes after every event/comment and sets `text/event-stream`,
+  `no-cache`, `keep-alive` and `X-Accel-Buffering: no` headers.
+- Errors before the first event use the normal JSON error response; errors
+  after streaming starts are passed to `ErrorCallback` without corrupting the
+  event stream.
+- Spec/schema/OpenAPI endpoint type `sse` with `text/event-stream` response.
+- Generated Go/TypeScript/Dart clients parse SSE events (id, event,
+  multi-line data, retry, comments, CRLF/LF and chunk boundaries) and decode
+  non-2xx JSON error envelopes.
 
 ## Phased implementation plan
 
@@ -372,9 +394,10 @@ query/path/header/body/form binding and client generation (`-generate`,
 - [x] Normal/raw handler metadata (`QueryType`/`ParamsType`/`HeadersType`,
       `Raw`, `Status`, `Errors`, `SkipClient`) and raw/streaming client codegen
       (`#27`).
+- [x] `SSEHandler`, server stream helpers and Go/TypeScript/Dart SSE client
+      parsers/codegen (`#22`).
 - [ ] Remaining: request-scoped context helpers, CI staleness check,
-      documentation site/HTML rendering of OpenAPI, SSE client event helpers
-      (`#22`).
+      documentation site/HTML rendering of OpenAPI.
 
 ## Compatibility
 

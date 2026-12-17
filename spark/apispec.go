@@ -116,6 +116,15 @@ func registerRouteTypes(router *Router, registry *TypeRegistry) error {
 			); err != nil {
 				return err
 			}
+		case SSERoute:
+			if err := registerBindingTypes(
+				registry,
+				route.QueryType,
+				route.ParamsType,
+				route.HeadersType,
+			); err != nil {
+				return err
+			}
 		default:
 			return fmt.Errorf("unimplemented route type: %T", route)
 		}
@@ -308,6 +317,36 @@ func buildEndpoint(route Route, getTypeName typeNameLookup) (Endpoint, error) {
 			Security:   route.Security,
 			Status:     route.Status,
 			Raw:        route.Raw,
+			SkipClient: route.SkipClient,
+		}, nil
+	case SSERoute:
+		queryType, err := getTypeName(route.QueryType)
+		if err != nil {
+			return Endpoint{}, err
+		}
+
+		paramsType, err := getTypeName(route.ParamsType)
+		if err != nil {
+			return Endpoint{}, err
+		}
+
+		headersType, err := getTypeName(route.HeadersType)
+		if err != nil {
+			return Endpoint{}, err
+		}
+
+		return Endpoint{
+			Type:       EndpointTypeSSE,
+			Name:       route.Name,
+			Method:     route.Method,
+			Path:       route.Path,
+			Query:      queryType,
+			Params:     paramsType,
+			Headers:    headersType,
+			Errors:     errorTypeStrings(route.ErrorTypes),
+			Tags:       route.Tags,
+			Security:   route.Security,
+			Raw:        "text/event-stream",
 			SkipClient: route.SkipClient,
 		}, nil
 	default:

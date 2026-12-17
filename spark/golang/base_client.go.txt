@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type URL = url.URL
@@ -247,20 +249,7 @@ func RequestRaw(data RequestData) (*RawResponse, error) {
 	}
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		defer resp.Body.Close()
-		if strings.Contains(
-			resp.Header.Get("Content-Type"),
-			"application/json",
-		) {
-			var res ApiResponse[any, any]
-			if err := json.NewDecoder(resp.Body).Decode(&res); err == nil &&
-				!res.Success && res.Error != nil {
-				return nil, res.Error
-			}
-		}
-		return nil, fmt.Errorf(
-			"unexpected response status: %d", resp.StatusCode,
-		)
+		return nil, decodeHTTPError(resp)
 	}
 
 	return &RawResponse{
@@ -268,6 +257,155 @@ func RequestRaw(data RequestData) (*RawResponse, error) {
 		Headers:     resp.Header,
 		ContentType: resp.Header.Get("Content-Type"),
 		Body:        resp.Body,
+	}, nil
+}
+
+func decodeHTTPError(resp *http.Response) error {
+	defer resp.Body.Close()
+	if strings.Contains(
+		resp.Header.Get("Content-Type"),
+		"application/json",
+	) {
+		var res ApiResponse[any, any]
+		if err := json.NewDecoder(resp.Body).Decode(&res); err == nil &&
+			!res.Success && res.Error != nil {
+			return res.Error
+		}
+	}
+	return fmt.Errorf(
+		"unexpected response status: %d", resp.StatusCode,
+	)
+}
+
+type SSEEvent struct {
+	ID    string
+	Event string
+	Data  string
+	Retry time.Duration
+}
+
+type SSEStream struct {
+	body   io.ReadCloser
+	reader *bufio.Reader
+}
+
+func (s *SSEStream) Close() error {
+	if s == nil || s.body == nil {
+		return nil
+	}
+	return s.body.Close()
+}
+
+// Next parses and returns the next SSE event. It returns io.EOF when the
+// stream ends.
+func (s *SSEStream) Next() (SSEEvent, error) {
+	if s == nil || s.reader == nil {
+		return SSEEvent{}, io.EOF
+	}
+
+	var event SSEEvent
+	var dataLines []string
+	hasField := false
+
+	for {
+		line, err := s.reader.ReadString('\n')
+		if err != nil && err != io.EOF {
+			return SSEEvent{}, err
+		}
+
+		line = strings.TrimSuffix(line, "\n")
+		line = strings.TrimSuffix(line, "\r")
+
+		if line == "" {
+			if hasField {
+				event.Data = strings.Join(dataLines, "\n")
+				if event.Event == "" {
+					event.Event = "message"
+				}
+				return event, nil
+			}
+			if err == io.EOF {
+				return SSEEvent{}, io.EOF
+			}
+			continue
+		}
+
+		if strings.HasPrefix(line, ":") {
+			if err == io.EOF {
+				return SSEEvent{}, io.EOF
+			}
+			continue
+		}
+
+		field := line
+		value := ""
+		if before, after, found := strings.Cut(line, ":"); found {
+			field = before
+			value = after
+			if strings.HasPrefix(value, " ") {
+				value = value[1:]
+			}
+		}
+
+		switch field {
+		case "data":
+			dataLines = append(dataLines, value)
+			hasField = true
+		case "event":
+			event.Event = value
+			hasField = true
+		case "id":
+			event.ID = value
+			hasField = true
+		case "retry":
+			if ms, convErr := strconv.Atoi(value); convErr == nil && ms >= 0 {
+				event.Retry = time.Duration(ms) * time.Millisecond
+				hasField = true
+			}
+		}
+
+		if err == io.EOF {
+			if hasField {
+				event.Data = strings.Join(dataLines, "\n")
+				if event.Event == "" {
+					event.Event = "message"
+				}
+				return event, nil
+			}
+			return SSEEvent{}, io.EOF
+		}
+	}
+}
+
+// RequestSSE opens a server-sent event stream. Non-2xx responses attempt to
+// decode the standard pyrin JSON error envelope.
+func RequestSSE(data RequestData) (*SSEStream, error) {
+	req, err := http.NewRequest(data.Method, data.Url, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	newHeaders := data.ClientHeaders.Clone()
+	for key, values := range data.Headers {
+		newHeaders[key] = values
+	}
+	if newHeaders.Get("Accept") == "" {
+		newHeaders.Set("Accept", "text/event-stream")
+	}
+	req.Header = newHeaders
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return nil, decodeHTTPError(resp)
+	}
+
+	return &SSEStream{
+		body:   resp.Body,
+		reader: bufio.NewReader(resp.Body),
 	}, nil
 }
 

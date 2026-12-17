@@ -561,6 +561,89 @@ func (g *GolangGenerator) generateNormalEndpoint(
 	return nil
 }
 
+func (g *GolangGenerator) generateSSEEndpoint(
+	w *spark.CodeWriter,
+	apiSpec *spark.APISpec,
+	e *spark.Endpoint,
+) error {
+	newPath, args := utils.ReplacePathArgs(e.Path, g.mapName, func(name string) string {
+		return "%v"
+	})
+
+	name := g.mapName(e.Name)
+	query := g.mapName(e.Query)
+	headers := g.mapName(e.Headers)
+
+	b := strings.Builder{}
+	for _, v := range args {
+		fmt.Fprintf(&b, "%s %s, ", v, g.pathParamType(apiSpec, e, v))
+	}
+	if query != "" {
+		fmt.Fprintf(&b, "query *%s, ", query)
+	}
+	if headers != "" {
+		fmt.Fprintf(&b, "headers *%s, ", headers)
+	}
+	fmt.Fprintf(&b, "options Options")
+
+	w.IndentWritef(
+		"func (c *Client) %v(%s) (*SSEStream, error) {\n",
+		name,
+		b.String(),
+	)
+	w.Indent()
+
+	if query != "" {
+		w.IndentWritef("if query != nil {\n")
+		w.Indent()
+		w.IndentWritef("options.Query = AppendQueryValues(options.Query, query)\n")
+		w.Unindent()
+		w.IndentWritef("}\n")
+	}
+	if headers != "" {
+		w.IndentWritef("if headers != nil {\n")
+		w.Indent()
+		w.IndentWritef("options.Header = AppendHeaderValues(options.Header, headers)\n")
+		w.Unindent()
+		w.IndentWritef("}\n")
+	}
+
+	if len(args) > 0 {
+		b := strings.Builder{}
+		for _, v := range args {
+			fmt.Fprintf(&b, ", %s", v)
+		}
+		w.IndentWritef("path := Sprintf(\"%v\"%s)\n", newPath, b.String())
+	} else {
+		w.IndentWritef("path := \"%v\"\n", e.Path)
+	}
+
+	w.IndentWritef("url, err := createUrl(c.addr, path, options.Query)\n")
+	w.IndentWritef("if err != nil {\n")
+	w.Indent()
+	w.IndentWritef("return nil, err\n")
+	w.Unindent()
+	w.IndentWritef("}\n")
+
+	w.Writef("\n")
+
+	w.IndentWritef("data := RequestData{\n")
+	w.Indent()
+	w.IndentWritef("Url: url,\n")
+	w.IndentWritef("Method: \"%v\",\n", e.Method)
+	w.IndentWritef("ClientHeaders: c.Headers,\n")
+	w.IndentWritef("Headers: options.Header,\n")
+	w.Unindent()
+	w.IndentWritef("}\n")
+
+	w.IndentWritef("return RequestSSE(data)\n")
+
+	w.Unindent()
+	w.IndentWritef("}\n")
+
+	return nil
+}
+
 func (g *GolangGenerator) generateUrlForEndpoint(
 	w *spark.CodeWriter,
 	apiSpec *spark.APISpec,
@@ -630,6 +713,11 @@ func (g *GolangGenerator) generateClientCode(w io.Writer, apiSpec *spark.APISpec
 			}
 		case spark.EndpointTypeNormal:
 			err := g.generateNormalEndpoint(&cw, apiSpec, &endpoint)
+			if err != nil {
+				return err
+			}
+		case spark.EndpointTypeSSE:
+			err := g.generateSSEEndpoint(&cw, apiSpec, &endpoint)
 			if err != nil {
 				return err
 			}

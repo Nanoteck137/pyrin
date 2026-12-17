@@ -645,6 +645,63 @@ func (g *TypescriptGenerator) generateNormalEndpoint(
 	return nil
 }
 
+func (g *TypescriptGenerator) generateSSEEndpoint(
+	w *spark.CodeWriter,
+	apiSpec *spark.APISpec,
+	e *spark.Endpoint,
+) error {
+	newPath, args := utils.ReplacePathArgs(e.Path, g.mapName, func(name string) string {
+		return "${" + name + "}"
+	})
+
+	name := g.mapName(strcase.ToLowerCamel(e.Name))
+	query := g.mapName(e.Query)
+	headers := g.mapName(e.Headers)
+
+	var params []string
+	for _, arg := range args {
+		params = append(
+			params,
+			fmt.Sprintf("%s: %s", arg, g.pathParamType(apiSpec, e, arg)),
+		)
+	}
+	if query != "" {
+		params = append(params, fmt.Sprintf("query?: api.%s", query))
+	}
+	if headers != "" {
+		params = append(params, fmt.Sprintf("headers?: api.%s", headers))
+	}
+	params = append(params, "options?: ExtraOptions")
+
+	w.IndentWritef(
+		"%s(%s): Promise<SSEStream> {\n",
+		name,
+		strings.Join(params, ", "),
+	)
+	w.Indent()
+
+	hasOptions := g.writeTypedOptions(w, apiSpec, e)
+	optionsArg := "options"
+	if hasOptions {
+		optionsArg = "requestOptions"
+	}
+
+	w.IndentWritef("return this.requestSSE(")
+	if len(args) > 0 {
+		w.Writef("`%s`", newPath)
+	} else {
+		w.Writef("\"%s\"", newPath)
+	}
+	w.Writef(", \"%s\"", e.Method)
+	w.Writef(", %s", optionsArg)
+	w.Writef(")\n")
+
+	w.Unindent()
+	w.IndentWritef("}\n")
+
+	return nil
+}
+
 func (g *TypescriptGenerator) generateUrlForEndpoint(
 	w *spark.CodeWriter,
 	apiSpec *spark.APISpec,
@@ -694,9 +751,21 @@ func (g *TypescriptGenerator) generateUrlForEndpoint(
 func (g *TypescriptGenerator) generateClientCode(out io.Writer, apiSpec *spark.APISpec) error {
 	w := spark.NewCodeWriter(out, indent)
 
+	hasSSE := false
+	for _, endpoint := range apiSpec.Endpoints {
+		if endpoint.Type == spark.EndpointTypeSSE && !endpoint.SkipClient {
+			hasSSE = true
+			break
+		}
+	}
+
 	w.Writef("import { z } from \"zod\";\n")
 	w.Writef("import * as api from \"./types\";\n")
-	w.Writef("import { BaseApiClient, createUrl, type ExtraOptions } from \"./base-client\";\n")
+	if hasSSE {
+		w.Writef("import { BaseApiClient, createUrl, type ExtraOptions, type SSEStream } from \"./base-client\";\n")
+	} else {
+		w.Writef("import { BaseApiClient, createUrl, type ExtraOptions } from \"./base-client\";\n")
+	}
 	w.Writef("\n")
 
 	w.Writef("\n")
@@ -735,6 +804,11 @@ func (g *TypescriptGenerator) generateClientCode(out io.Writer, apiSpec *spark.A
 			}
 		case spark.EndpointTypeNormal:
 			err := g.generateNormalEndpoint(&w, apiSpec, &endpoint)
+			if err != nil {
+				return err
+			}
+		case spark.EndpointTypeSSE:
+			err := g.generateSSEEndpoint(&w, apiSpec, &endpoint)
 			if err != nil {
 				return err
 			}
