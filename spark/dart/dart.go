@@ -759,6 +759,7 @@ func (g *DartGenerator) generateClientCode(out io.Writer, apiSpec *spark.APISpec
 
 	w.IndentWritef("import './types.dart';\n")
 	w.IndentWritef("import './base_client.dart';\n")
+	w.IndentWritef("export './base_client.dart' show ApiError, RawResponse, SSEEvent, SSEStream, ValidationDetails, ValidationIssue;\n")
 	w.IndentWritef("\n")
 
 	w.IndentWritef("class ApiClient extends BaseApiClient {\n")

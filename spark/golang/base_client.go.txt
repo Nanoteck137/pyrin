@@ -74,6 +74,30 @@ func createUrl(addr, path string, query url.Values) (string, error) {
 	return url.String(), nil
 }
 
+const ErrorTypeValidation = "VALIDATION_ERROR"
+
+type ValidationSource string
+
+const (
+	ValidationSourceQuery  ValidationSource = "query"
+	ValidationSourcePath   ValidationSource = "path"
+	ValidationSourceHeader ValidationSource = "header"
+	ValidationSourceBody   ValidationSource = "body"
+	ValidationSourceForm   ValidationSource = "form"
+)
+
+type ValidationIssue struct {
+	Source  ValidationSource `json:"source"`
+	Field   string           `json:"field"`
+	Code    string           `json:"code"`
+	Message string           `json:"message"`
+	Params  map[string]any   `json:"params,omitempty"`
+}
+
+type ValidationDetails struct {
+	Issues []ValidationIssue `json:"issues"`
+}
+
 type ApiError[E any] struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
@@ -87,6 +111,27 @@ func (err *ApiError[E]) Error() string {
 
 func (err *ApiError[E]) IsType(errorType string) bool {
 	return err.Type == errorType
+}
+
+func (err *ApiError[E]) IsValidationError() bool {
+	return err != nil && err.Type == ErrorTypeValidation
+}
+
+func (err *ApiError[E]) ValidationIssues() []ValidationIssue {
+	if err == nil || !err.IsValidationError() {
+		return nil
+	}
+
+	data, marshalErr := json.Marshal(err.Extra)
+	if marshalErr != nil {
+		return nil
+	}
+
+	var details ValidationDetails
+	if unmarshalErr := json.Unmarshal(data, &details); unmarshalErr != nil {
+		return nil
+	}
+	return details.Issues
 }
 
 type ApiResponse[D any, E any] struct {

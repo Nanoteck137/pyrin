@@ -50,13 +50,20 @@ func assertValidationError(t *testing.T, err error, field string) {
 		t.Fatalf("error type = %q, want %q", apiErr.Type, ErrTypeValidationError)
 	}
 
-	extra, ok := apiErr.Extra.(map[string]string)
+	details, ok := apiErr.Extra.(ValidationDetails)
 	if !ok {
-		t.Fatalf("error extra = %T, want map[string]string", apiErr.Extra)
+		t.Fatalf("error extra = %T, want ValidationDetails", apiErr.Extra)
 	}
 	if field != "" {
-		if _, exists := extra[field]; !exists {
-			t.Fatalf("error extra = %#v, want field %q", extra, field)
+		found := false
+		for _, issue := range details.Issues {
+			if issue.Field == field {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("error issues = %#v, want field %q", details.Issues, field)
 		}
 	}
 }
@@ -143,7 +150,7 @@ func TestQueryBindingInvalidValue(t *testing.T) {
 func TestQueryBindingValidation(t *testing.T) {
 	c := newTestContext(http.MethodGet, "/", nil)
 	_, err := Query[requiredQueryRequest](c)
-	assertValidationError(t, err, "Message")
+	assertValidationError(t, err, "message")
 }
 
 func TestParamsBinding(t *testing.T) {

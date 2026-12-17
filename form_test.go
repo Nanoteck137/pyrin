@@ -73,12 +73,15 @@ func TestFormSpecValidation(t *testing.T) {
 			},
 		})
 		apiErr, ok := err.(*Error)
-		if !ok || apiErr.Type != ErrTypeFormValidationError {
+		if !ok || apiErr.Type != ErrTypeValidationError {
 			t.Fatalf("error = %#v", err)
 		}
-		extra := apiErr.Extra.(map[string]string)
-		if _, exists := extra["payload"]; !exists {
-			t.Fatalf("extra = %#v, want payload", extra)
+		details := apiErr.Extra.(ValidationDetails)
+		if len(details.Issues) != 1 ||
+			details.Issues[0].Field != "payload" ||
+			details.Issues[0].Source != ValidationSourceForm ||
+			details.Issues[0].Code != "required" {
+			t.Fatalf("issues = %#v", details.Issues)
 		}
 	})
 
@@ -90,12 +93,14 @@ func TestFormSpecValidation(t *testing.T) {
 			},
 		})
 		apiErr, ok := err.(*Error)
-		if !ok || apiErr.Type != ErrTypeFormValidationError {
+		if !ok || apiErr.Type != ErrTypeValidationError {
 			t.Fatalf("error = %#v", err)
 		}
-		extra := apiErr.Extra.(map[string]string)
-		if _, exists := extra["files"]; !exists {
-			t.Fatalf("extra = %#v, want files", extra)
+		details := apiErr.Extra.(ValidationDetails)
+		if len(details.Issues) != 1 ||
+			details.Issues[0].Field != "files" ||
+			details.Issues[0].Code != "max_count" {
+			t.Fatalf("issues = %#v", details.Issues)
 		}
 	})
 
@@ -107,8 +112,14 @@ func TestFormSpecValidation(t *testing.T) {
 			},
 		})
 		apiErr, ok := err.(*Error)
-		if !ok || apiErr.Type != ErrTypeFormValidationError {
+		if !ok || apiErr.Type != ErrTypeValidationError {
 			t.Fatalf("error = %#v", err)
+		}
+		details := apiErr.Extra.(ValidationDetails)
+		if len(details.Issues) != 1 ||
+			details.Issues[0].Field != "files" ||
+			details.Issues[0].Code != "max_size" {
+			t.Fatalf("issues = %#v", details.Issues)
 		}
 	})
 

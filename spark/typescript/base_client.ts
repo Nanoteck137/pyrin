@@ -27,6 +27,38 @@ export type ExtraOptions = {
   query?: Record<string, string | string[] | undefined>;
 };
 
+export const ValidationSourceSchema = z.enum([
+  "query",
+  "path",
+  "header",
+  "body",
+  "form",
+]);
+export type ValidationSource = z.infer<typeof ValidationSourceSchema>;
+
+export const ValidationIssueSchema = z.object({
+  source: ValidationSourceSchema,
+  field: z.string(),
+  code: z.string(),
+  message: z.string(),
+  params: z.record(z.string(), z.unknown()).optional(),
+});
+export type ValidationIssue = z.infer<typeof ValidationIssueSchema>;
+
+export const ValidationDetailsSchema = z.object({
+  issues: z.array(ValidationIssueSchema),
+});
+export type ValidationDetails = z.infer<typeof ValidationDetailsSchema>;
+
+export function validationIssuesFromError(error: {
+  type?: string;
+  extra?: unknown;
+}): ValidationIssue[] {
+  if (error?.type !== "VALIDATION_ERROR") return [];
+  const parsed = ValidationDetailsSchema.safeParse(error.extra);
+  return parsed.success ? parsed.data.issues : [];
+}
+
 export class ApiError extends Error {
   code: number;
   type: string;
@@ -42,6 +74,14 @@ export class ApiError extends Error {
 
   isType(type: string): boolean {
     return this.type === type;
+  }
+
+  get isValidationError(): boolean {
+    return this.type === "VALIDATION_ERROR";
+  }
+
+  validationIssues(): ValidationIssue[] {
+    return validationIssuesFromError(this);
   }
 }
 

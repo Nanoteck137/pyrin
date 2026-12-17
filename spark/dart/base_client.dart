@@ -7,13 +7,75 @@ import 'package:dio/dio.dart';
 typedef FormDataType = FormData;
 
 class ApiError {
-  const ApiError(this.type, this.code, this.message);
+  const ApiError(this.type, this.code, this.message, {this.extra});
 
   final String type;
   final int code;
   final String message;
+  final dynamic extra;
 
   bool isType(String errorType) => type == errorType;
+
+  bool get isValidationError => type == "VALIDATION_ERROR";
+
+  List<ValidationIssue> get validationIssues {
+    if (!isValidationError || extra is! Map) {
+      return const [];
+    }
+    return ValidationDetails.fromJson(
+      Map<String, dynamic>.from(extra as Map),
+    ).issues;
+  }
+}
+
+class ValidationIssue {
+  const ValidationIssue({
+    required this.source,
+    required this.field,
+    required this.code,
+    required this.message,
+    this.params,
+  });
+
+  final String source;
+  final String field;
+  final String code;
+  final String message;
+  final Map<String, dynamic>? params;
+
+  factory ValidationIssue.fromJson(Map<String, dynamic> json) {
+    final rawParams = json["params"];
+    return ValidationIssue(
+      source: json["source"] as String? ?? "",
+      field: json["field"] as String? ?? "",
+      code: json["code"] as String? ?? "",
+      message: json["message"] as String? ?? "",
+      params: rawParams is Map
+          ? Map<String, dynamic>.from(rawParams)
+          : null,
+    );
+  }
+}
+
+class ValidationDetails {
+  const ValidationDetails({required this.issues});
+
+  final List<ValidationIssue> issues;
+
+  factory ValidationDetails.fromJson(Map<String, dynamic> json) {
+    final rawIssues = json["issues"];
+    final issues = rawIssues is List
+        ? rawIssues
+            .whereType<Map>()
+            .map(
+              (item) => ValidationIssue.fromJson(
+                Map<String, dynamic>.from(item),
+              ),
+            )
+            .toList()
+        : <ValidationIssue>[];
+    return ValidationDetails(issues: issues);
+  }
 }
 
 class RawResponse {
@@ -232,6 +294,7 @@ class BaseApiClient {
           error["type"] as String,
           error["code"] as int,
           error["message"] as String,
+          extra: error["extra"],
         ),
       );
     }
@@ -280,6 +343,7 @@ class BaseApiClient {
                 error["type"] as String,
                 error["code"] as int,
                 error["message"] as String,
+                extra: error["extra"],
               ),
             );
           }
@@ -348,6 +412,7 @@ class BaseApiClient {
                 error["type"] as String,
                 error["code"] as int,
                 error["message"] as String,
+                extra: error["extra"],
               ),
             );
           }
@@ -403,6 +468,7 @@ class BaseApiClient {
           error["type"] as String,
           error["code"] as int,
           error["message"] as String,
+          extra: error["extra"],
         ),
       );
     }

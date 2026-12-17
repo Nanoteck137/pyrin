@@ -10,13 +10,12 @@ import (
 
 func TestErrorTypeDefaultStatus(t *testing.T) {
 	cases := map[ErrorType]int{
-		ErrTypeUnknownError:        http.StatusInternalServerError,
-		ErrTypeRouteNotFound:       http.StatusNotFound,
-		ErrTypeValidationError:     http.StatusBadRequest,
-		ErrTypeFormValidationError: http.StatusBadRequest,
-		ErrTypeEmptyBody:           http.StatusBadRequest,
-		ErrTypeBadContentType:      http.StatusBadRequest,
-		"UNKNOWN_CUSTOM":           http.StatusInternalServerError,
+		ErrTypeUnknownError:    http.StatusInternalServerError,
+		ErrTypeRouteNotFound:   http.StatusNotFound,
+		ErrTypeValidationError: http.StatusBadRequest,
+		ErrTypeEmptyBody:       http.StatusBadRequest,
+		ErrTypeBadContentType:  http.StatusBadRequest,
+		"UNKNOWN_CUSTOM":       http.StatusInternalServerError,
 	}
 	for errorType, want := range cases {
 		if got := errorType.DefaultStatus(); got != want {

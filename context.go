@@ -93,8 +93,11 @@ func Body[T any](c Context) (T, error) {
 
 	err := decoder.Decode(&res)
 	if err != nil {
-		return res, ValidationError(map[string]string{
-			"body": err.Error(),
+		return res, ValidationError(ValidationIssue{
+			Source:  ValidationSourceBody,
+			Field:   "body",
+			Code:    "invalid_json",
+			Message: "must be valid JSON",
 		}).WithCause(err)
 	}
 
@@ -103,12 +106,15 @@ func Body[T any](c Context) (T, error) {
 		if err == nil {
 			err = errors.New("multiple JSON values")
 		}
-		return res, ValidationError(map[string]string{
-			"body": err.Error(),
+		return res, ValidationError(ValidationIssue{
+			Source:  ValidationSourceBody,
+			Field:   "body",
+			Code:    "invalid_json",
+			Message: "must contain a single JSON value",
 		}).WithCause(err)
 	}
 
-	if err := validateRequest(&res); err != nil {
+	if err := validateRequest(&res, ValidationSourceBody, "json"); err != nil {
 		return res, err
 	}
 

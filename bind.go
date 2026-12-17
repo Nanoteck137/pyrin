@@ -2,7 +2,6 @@ package pyrin
 
 import (
 	"encoding"
-	"errors"
 	"fmt"
 	"reflect"
 	"strconv"
@@ -24,58 +23,79 @@ var textUnmarshalerType = reflect.TypeOf((*encoding.TextUnmarshaler)(nil)).Elem(
 // pointers to those types, slices of those types (repeated query values), and
 // types implementing encoding.TextUnmarshaler.
 func Query[T any](c Context) (T, error) {
-	return bindStruct[T](c, "query", func(c Context, name string) ([]string, bool) {
-		values, exists := c.Request().URL.Query()[name]
-		return values, exists
-	})
+	return bindStruct[T](
+		c,
+		"query",
+		ValidationSourceQuery,
+		func(c Context, name string) ([]string, bool) {
+			values, exists := c.Request().URL.Query()[name]
+			return values, exists
+		},
+	)
 }
 
 // Params binds path parameters into T using `path` struct tags.
 func Params[T any](c Context) (T, error) {
-	return bindStruct[T](c, "path", func(c Context, name string) ([]string, bool) {
-		value := c.Param(name)
-		if value == "" {
-			return nil, false
-		}
-		return []string{value}, true
-	})
+	return bindStruct[T](
+		c,
+		"path",
+		ValidationSourcePath,
+		func(c Context, name string) ([]string, bool) {
+			value := c.Param(name)
+			if value == "" {
+				return nil, false
+			}
+			return []string{value}, true
+		},
+	)
 }
 
 // Headers binds request headers into T using `header` struct tags.
 func Headers[T any](c Context) (T, error) {
-	return bindStruct[T](c, "header", func(c Context, name string) ([]string, bool) {
-		values := c.Request().Header.Values(name)
-		if len(values) == 0 {
-			return nil, false
-		}
-		return values, true
-	})
+	return bindStruct[T](
+		c,
+		"header",
+		ValidationSourceHeader,
+		func(c Context, name string) ([]string, bool) {
+			values := c.Request().Header.Values(name)
+			if len(values) == 0 {
+				return nil, false
+			}
+			return values, true
+		},
+	)
 }
 
 // Form binds multipart form value fields into T using `form` struct tags.
 // Files are read separately with FormFiles.
 func Form[T any](c Context) (T, error) {
-	return bindStruct[T](c, "form", func(c Context, name string) ([]string, bool) {
-		req := c.Request()
-		if req.MultipartForm != nil {
-			values, exists := req.MultipartForm.Value[name]
-			if exists {
-				return values, true
+	return bindStruct[T](
+		c,
+		"form",
+		ValidationSourceForm,
+		func(c Context, name string) ([]string, bool) {
+			req := c.Request()
+			if req.MultipartForm != nil {
+				values, exists := req.MultipartForm.Value[name]
+				if exists {
+					return values, true
+				}
 			}
-		}
-		if req.PostForm != nil {
-			values, exists := req.PostForm[name]
-			if exists {
-				return values, true
+			if req.PostForm != nil {
+				values, exists := req.PostForm[name]
+				if exists {
+					return values, true
+				}
 			}
-		}
-		return nil, false
-	})
+			return nil, false
+		},
+	)
 }
 
 func bindStruct[T any](
 	c Context,
 	tag string,
+	source ValidationSource,
 	get func(c Context, name string) ([]string, bool),
 ) (T, error) {
 	var res T
@@ -93,7 +113,7 @@ func bindStruct[T any](
 		)
 	}
 
-	extra := make(map[string]string)
+	var issues []ValidationIssue
 	var firstErr error
 	typ := rv.Type()
 	for i := 0; i < typ.NumField(); i++ {
@@ -126,7 +146,10 @@ func bindStruct[T any](
 		fv := rv.Field(i)
 		if fv.Kind() == reflect.Slice {
 			if err := setBindSlice(fv, values); err != nil {
-				extra[name] = err.Error()
+				issues = append(
+					issues,
+					invalidBindIssue(source, name, fv.Type()),
+				)
 				if firstErr == nil {
 					firstErr = err
 				}
@@ -135,22 +158,25 @@ func bindStruct[T any](
 		}
 
 		if err := setBindValue(fv, values[0]); err != nil {
-			extra[name] = err.Error()
+			issues = append(
+				issues,
+				invalidBindIssue(source, name, fv.Type()),
+			)
 			if firstErr == nil {
 				firstErr = err
 			}
 		}
 	}
 
-	if len(extra) > 0 {
-		return res, ValidationError(extra).WithCause(firstErr)
+	if len(issues) > 0 {
+		return res, ValidationError(issues...).WithCause(firstErr)
 	}
 
 	target := any(&res)
 	if reflect.ValueOf(res).Kind() == reflect.Pointer {
 		target = res
 	}
-	if err := validateRequest(target); err != nil {
+	if err := validateRequest(target, source, tag); err != nil {
 		return res, err
 	}
 
@@ -244,7 +270,11 @@ func setBindValue(fv reflect.Value, raw string) error {
 	return nil
 }
 
-func validateRequest(value any) error {
+func validateRequest(
+	value any,
+	source ValidationSource,
+	tag string,
+) error {
 	if t, ok := value.(Transformable); ok {
 		t.Transform()
 	}
@@ -259,21 +289,11 @@ func validateRequest(value any) error {
 		return nil
 	}
 
-	extra := make(map[string]string)
-	var issues *validate.Errors
-	if errors.As(err, &issues) {
-		for _, issue := range issues.Issues {
-			key := issue.Field
-			if key == "" {
-				key = "validation"
-			}
-			if _, exists := extra[key]; !exists {
-				extra[key] = issue.Message
-			}
-		}
-	} else {
-		extra["validation"] = err.Error()
-	}
-
-	return ValidationError(extra).WithCause(err)
+	issues := validationIssuesFromValidate(
+		source,
+		tag,
+		reflect.TypeOf(value),
+		err,
+	)
+	return ValidationError(issues...).WithCause(err)
 }

@@ -6,19 +6,17 @@ import (
 )
 
 const (
-	ErrTypeUnknownError        ErrorType = "UNKNOWN_ERROR"
-	ErrTypeRouteNotFound       ErrorType = "ROUTE_NOT_FOUND"
-	ErrTypeValidationError     ErrorType = "VALIDATION_ERROR"
-	ErrTypeFormValidationError ErrorType = "FORM_VALIDATION_ERROR"
-	ErrTypeEmptyBody           ErrorType = "EMPTY_BODY_ERROR"
-	ErrTypeBadContentType      ErrorType = "BAD_CONTENT_TYPE_ERROR"
+	ErrTypeUnknownError    ErrorType = "UNKNOWN_ERROR"
+	ErrTypeRouteNotFound   ErrorType = "ROUTE_NOT_FOUND"
+	ErrTypeValidationError ErrorType = "VALIDATION_ERROR"
+	ErrTypeEmptyBody       ErrorType = "EMPTY_BODY_ERROR"
+	ErrTypeBadContentType  ErrorType = "BAD_CONTENT_TYPE_ERROR"
 )
 
 var GlobalErrors = []ErrorType{
 	ErrTypeUnknownError,
 	ErrTypeRouteNotFound,
 	ErrTypeValidationError,
-	ErrTypeFormValidationError,
 	ErrTypeEmptyBody,
 	ErrTypeBadContentType,
 }
@@ -30,12 +28,11 @@ func (e ErrorType) String() string {
 }
 
 var defaultErrorStatus = map[ErrorType]int{
-	ErrTypeUnknownError:        http.StatusInternalServerError,
-	ErrTypeRouteNotFound:       http.StatusNotFound,
-	ErrTypeValidationError:     http.StatusBadRequest,
-	ErrTypeFormValidationError: http.StatusBadRequest,
-	ErrTypeEmptyBody:           http.StatusBadRequest,
-	ErrTypeBadContentType:      http.StatusBadRequest,
+	ErrTypeUnknownError:    http.StatusInternalServerError,
+	ErrTypeRouteNotFound:   http.StatusNotFound,
+	ErrTypeValidationError: http.StatusBadRequest,
+	ErrTypeEmptyBody:       http.StatusBadRequest,
+	ErrTypeBadContentType:  http.StatusBadRequest,
 }
 
 // DefaultStatus returns the default HTTP status code for this error type.
@@ -182,16 +179,6 @@ func ErrorResponse(err Error) Response {
 
 func RouteNotFound() *Error {
 	return NewError(ErrTypeRouteNotFound, "Route not found")
-}
-
-func ValidationError(extra any) *Error {
-	return NewError(ErrTypeValidationError, "Validation error").
-		WithExtra(extra)
-}
-
-func FormValidationError(extra any) *Error {
-	return NewError(ErrTypeFormValidationError, "Form Validation error").
-		WithExtra(extra)
 }
 
 func EmptyBody() *Error {

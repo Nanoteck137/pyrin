@@ -85,8 +85,8 @@ type ApiHandler struct {
 
 `FormApiHandler` gets the same request metadata. Missing/optional query and
 header fields are allowed; validation (`Validate`) decides requiredness.
-Binding failures return structured `VALIDATION_ERROR`/bad-request errors with
-field-level extras.
+Binding/validation failures return `VALIDATION_ERROR` with structured
+`extra.issues` (`source`, `field`, `code`, `message`, `params`).
 
 Example design:
 
@@ -228,8 +228,14 @@ Implemented:
   preserved for logging/tests but never serialized in error responses.
 - `errorHandler` uses `errors.As`, so wrapped `*Error` values still map to the
   correct HTTP status and callback.
-- `Body[T]`, `Query[T]`, `Params[T]` and `Headers[T]` return structured
-  `ValidationError` extras and preserve parse/validation causes.
+- `Body[T]`, `Query[T]`, `Params[T]`, `Headers[T]` and `Form[T]` return
+  structured validation issues and preserve parse/validation causes.
+- `VALIDATION_ERROR` responses carry `extra.issues: []ValidationIssue` with
+  `source` (`query`/`path`/`header`/`body`/`form`), wire field path, stable
+  code, message and optional params. Parse errors are sanitized while raw
+  errors remain server-side causes.
+- Form body/file constraints use the same `VALIDATION_ERROR` issue model.
+- `ValidationIssue`/`ValidationDetails` schemas are emitted in OpenAPI.
 - Declared endpoint errors (`Errors`/`WithErrors`) are emitted in
   `APISpec.Endpoint.Errors`.
 
@@ -244,10 +250,10 @@ Implemented:
     `Length`/`RuneLength`, `In`/`NotIn`, `Match`, `By`, `When`, `NotNil`,
     `Nil`/`Empty`)
 
-Still planned: typed client error mapping and request ID/correlation hooks.
+Still planned: context-aware Go requests and request ID/correlation hooks.
 
 Cross-reference existing pyrin issues: #44 (error handling from handlers),
-#46 (validation error structures), #50 (pyrin/validate package).
+#46 (validation error structures — implemented), #50 (pyrin/validate package).
 
 ## 6. Pagination and query conventions
 
@@ -336,6 +342,13 @@ Implemented:
   - TypeScript: `SSEStream` async iterable via `requestSSE`, `ApiError`
   - Dart: `SSEStream` event stream via `requestSSE`
   - `SSEHandler.SkipClient` omits handlers from generated methods/URLs
+- Validation error structures are generated in all client base templates:
+  - Go: `ValidationIssue`, `ValidationDetails`, `ValidationSource`,
+    `ApiError.IsValidationError()` / `ValidationIssues()`
+  - TypeScript: zod schemas/types, `validationIssuesFromError`,
+    `ApiError.isValidationError` / `validationIssues()`
+  - Dart: `ValidationIssue`, `ValidationDetails`,
+    `ApiError.isValidationError` / `validationIssues`
 
 Still planned: context-aware Go requests and per-endpoint typed error unions.
 

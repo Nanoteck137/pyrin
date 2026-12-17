@@ -766,6 +766,8 @@ func (g *TypescriptGenerator) generateClientCode(out io.Writer, apiSpec *spark.A
 	} else {
 		w.Writef("import { BaseApiClient, createUrl, type ExtraOptions } from \"./base-client\";\n")
 	}
+	w.Writef("export { ApiError, ValidationDetailsSchema, ValidationIssueSchema, ValidationSourceSchema, validationIssuesFromError } from \"./base-client\";\n")
+	w.Writef("export type { ValidationDetails, ValidationIssue, ValidationSource } from \"./base-client\";\n")
 	w.Writef("\n")
 
 	w.Writef("\n")

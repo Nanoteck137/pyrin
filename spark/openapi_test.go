@@ -146,6 +146,21 @@ func TestAPISpecOpenAPI(t *testing.T) {
 	if _, exists := schemas["PyrinError"]; !exists {
 		t.Fatalf("missing PyrinError schema: %#v", schemas)
 	}
+	validationIssue, exists := schemas["ValidationIssue"].(map[string]any)
+	if !exists {
+		t.Fatalf("missing ValidationIssue schema: %#v", schemas)
+	}
+	issueProps := validationIssue["properties"].(map[string]any)
+	if issueProps["source"] == nil ||
+		issueProps["field"] == nil ||
+		issueProps["code"] == nil ||
+		issueProps["message"] == nil ||
+		issueProps["params"] == nil {
+		t.Fatalf("ValidationIssue schema = %#v", validationIssue)
+	}
+	if _, exists := schemas["ValidationDetails"]; !exists {
+		t.Fatalf("missing ValidationDetails schema: %#v", schemas)
+	}
 
 	path := filepath.Join(t.TempDir(), "openapi.json")
 	if err := spec.SaveOpenAPI(path, "Test API", "2.0.0"); err != nil {

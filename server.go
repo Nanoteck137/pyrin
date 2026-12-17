@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"mime/multipart"
 	"net/http"
+	"sort"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -359,48 +360,87 @@ func (g *serverGroup) WithMetadata(metadata GroupMetadata) Group {
 }
 
 func validateForm(spec *FormSpec, form *multipart.Form) error {
-	extra := make(map[string]string)
+	var issues []ValidationIssue
 
 	if spec.BodyType != nil {
 		data, exists := form.Value[spec.bodyField()]
-		if !exists && len(data) < 1 {
-			extra[spec.bodyField()] = "contains no data"
+		if !exists || len(data) < 1 {
+			issues = append(issues, ValidationIssue{
+				Source:  ValidationSourceForm,
+				Field:   spec.bodyField(),
+				Code:    "required",
+				Message: "is required",
+			})
 		}
 	}
 
-	for field, spec := range spec.Files {
+	fields := make([]string, 0, len(spec.Files))
+	for field := range spec.Files {
+		fields = append(fields, field)
+	}
+	sort.Strings(fields)
+
+	for _, field := range fields {
+		fileSpec := spec.Files[field]
 		files := form.File[field]
-		if len(files) < spec.NumExpected {
-			extra[field] = fmt.Sprintf(
-				"expected %d or more files, got %d",
-				spec.NumExpected,
-				len(files),
-			)
+		if len(files) < fileSpec.NumExpected {
+			issues = append(issues, ValidationIssue{
+				Source: ValidationSourceForm,
+				Field:  field,
+				Code:   "min_count",
+				Message: fmt.Sprintf(
+					"expected %d or more files, got %d",
+					fileSpec.NumExpected,
+					len(files),
+				),
+				Params: map[string]any{
+					"min":    fileSpec.NumExpected,
+					"actual": len(files),
+				},
+			})
 			continue
 		}
-		if spec.MaxCount > 0 && len(files) > spec.MaxCount {
-			extra[field] = fmt.Sprintf(
-				"expected at most %d files, got %d",
-				spec.MaxCount,
-				len(files),
-			)
+		if fileSpec.MaxCount > 0 && len(files) > fileSpec.MaxCount {
+			issues = append(issues, ValidationIssue{
+				Source: ValidationSourceForm,
+				Field:  field,
+				Code:   "max_count",
+				Message: fmt.Sprintf(
+					"expected at most %d files, got %d",
+					fileSpec.MaxCount,
+					len(files),
+				),
+				Params: map[string]any{
+					"max":    fileSpec.MaxCount,
+					"actual": len(files),
+				},
+			})
 			continue
 		}
-		if spec.MaxSize > 0 {
+		if fileSpec.MaxSize > 0 {
 			for _, file := range files {
-				if file.Size > spec.MaxSize {
-					extra[field] = fmt.Sprintf(
-						"file exceeds maximum size of %d bytes",
-						spec.MaxSize,
-					)
+				if file.Size > fileSpec.MaxSize {
+					issues = append(issues, ValidationIssue{
+						Source: ValidationSourceForm,
+						Field:  field,
+						Code:   "max_size",
+						Message: fmt.Sprintf(
+							"file exceeds maximum size of %d bytes",
+							fileSpec.MaxSize,
+						),
+						Params: map[string]any{
+							"max":    fileSpec.MaxSize,
+							"actual": file.Size,
+						},
+					})
 					break
 				}
 			}
 		}
 	}
 
-	if len(extra) > 0 {
-		return FormValidationError(extra)
+	if len(issues) > 0 {
+		return ValidationError(issues...)
 	}
 
 	return nil

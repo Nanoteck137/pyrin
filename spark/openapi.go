@@ -23,9 +23,20 @@ func (s *APISpec) OpenAPI(title, version string) map[string]any {
 		structs[st.Name] = st
 	}
 
-	schemas := make(map[string]any, len(s.Structures)+1)
+	schemas := make(map[string]any, len(s.Structures)+3)
 	for _, st := range s.Structures {
 		schemas[st.Name] = structSchema(st)
+	}
+	schemas["ValidationIssue"] = validationIssueSchema()
+	schemas["ValidationDetails"] = map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"issues": map[string]any{
+				"type":  "array",
+				"items": map[string]any{"$ref": "#/components/schemas/ValidationIssue"},
+			},
+		},
+		"required": []string{"issues"},
 	}
 	schemas["PyrinError"] = map[string]any{
 		"type": "object",
@@ -33,7 +44,9 @@ func (s *APISpec) OpenAPI(title, version string) map[string]any {
 			"code":    map[string]any{"type": "integer"},
 			"type":    map[string]any{"type": "string"},
 			"message": map[string]any{"type": "string"},
-			"extra":   map[string]any{},
+			"extra": map[string]any{
+				"description": "Error-type specific details; VALIDATION_ERROR uses ValidationDetails",
+			},
 		},
 		"required": []string{"code", "type", "message"},
 	}
@@ -427,7 +440,7 @@ func openAPIResponses(endpoint Endpoint) map[string]any {
 	statusKey := strconv.Itoa(status)
 	responses := map[string]any{
 		"default": map[string]any{
-			"description": "Error response",
+			"description": "Error response (VALIDATION_ERROR uses extra: ValidationDetails)",
 			"content": map[string]any{
 				"application/json": map[string]any{
 					"schema": map[string]any{
@@ -481,6 +494,26 @@ func openAPIResponses(endpoint Endpoint) map[string]any {
 
 	responses[statusKey] = map[string]any{"description": "Successful response"}
 	return responses
+}
+
+func validationIssueSchema() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"source": map[string]any{
+				"type": "string",
+				"enum": []string{"query", "path", "header", "body", "form"},
+			},
+			"field":   map[string]any{"type": "string"},
+			"code":    map[string]any{"type": "string"},
+			"message": map[string]any{"type": "string"},
+			"params": map[string]any{
+				"type":                 "object",
+				"additionalProperties": true,
+			},
+		},
+		"required": []string{"source", "field", "code", "message"},
+	}
 }
 
 func rawResponseSchema(contentType string) map[string]any {
