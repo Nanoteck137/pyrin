@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
+	"reflect"
+	"strconv"
 	"strings"
 )
 
@@ -78,6 +81,10 @@ type ApiError[E any] struct {
 
 func (err *ApiError[E]) Error() string {
 	return err.Message
+}
+
+func (err *ApiError[E]) IsType(errorType string) bool {
+	return err.Type == errorType
 }
 
 type ApiResponse[D any, E any] struct {
@@ -163,8 +170,15 @@ func createFormContentType(b string) string {
 }
 
 func RequestForm[D any](data RequestData, boundary string, body Reader) (*D, error) {
-	ct := createFormContentType(boundary)
-	resp, err := rawRequest(&data, ct, body)
+	return RequestFormRaw[D](data, createFormContentType(boundary), body)
+}
+
+func RequestFormRaw[D any](
+	data RequestData,
+	contentType string,
+	body Reader,
+) (*D, error) {
+	resp, err := rawRequest(&data, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -181,6 +195,188 @@ func RequestForm[D any](data RequestData, boundary string, body Reader) (*D, err
 	}
 
 	return &res.Data, nil
+}
+
+type FilePart struct {
+	Filename string
+	Reader   io.Reader
+}
+
+// AppendQueryValues merges query-tagged fields from value into values.
+func AppendQueryValues(values url.Values, value any) url.Values {
+	if values == nil {
+		values = url.Values{}
+	}
+	appendStructValues(values, value, "query", true)
+	return values
+}
+
+// AppendHeaderValues merges header-tagged fields from value into headers.
+func AppendHeaderValues(headers http.Header, value any) http.Header {
+	if headers == nil {
+		headers = http.Header{}
+	}
+	values := url.Values{}
+	appendStructValues(values, value, "header", true)
+	for key, entries := range values {
+		for _, entry := range entries {
+			headers.Add(key, entry)
+		}
+	}
+	return headers
+}
+
+func appendStructValues(
+	values url.Values,
+	source any,
+	tag string,
+	skipZero bool,
+) {
+	if source == nil {
+		return
+	}
+	rv := reflect.ValueOf(source)
+	for rv.Kind() == reflect.Pointer {
+		if rv.IsNil() {
+			return
+		}
+		rv = rv.Elem()
+	}
+	if rv.Kind() != reflect.Struct {
+		return
+	}
+
+	rt := rv.Type()
+	for i := 0; i < rt.NumField(); i++ {
+		sf := rt.Field(i)
+		if sf.PkgPath != "" {
+			continue
+		}
+		rawTag := sf.Tag.Get(tag)
+		if rawTag == "" {
+			continue
+		}
+		parts := strings.Split(rawTag, ",")
+		name := strings.TrimSpace(parts[0])
+		if name == "" || name == "-" {
+			continue
+		}
+		appendReflectValues(values, name, rv.Field(i), skipZero)
+	}
+}
+
+func appendReflectValues(
+	values url.Values,
+	name string,
+	value reflect.Value,
+	skipZero bool,
+) {
+	if value.Kind() == reflect.Pointer {
+		if value.IsNil() {
+			return
+		}
+		value = value.Elem()
+		skipZero = false
+	}
+
+	switch value.Kind() {
+	case reflect.Slice, reflect.Array:
+		for i := 0; i < value.Len(); i++ {
+			appendReflectValues(values, name, value.Index(i), skipZero)
+		}
+	case reflect.String:
+		v := value.String()
+		if skipZero && v == "" {
+			return
+		}
+		values.Add(name, v)
+	case reflect.Bool:
+		v := value.Bool()
+		if skipZero && !v {
+			return
+		}
+		values.Add(name, strconv.FormatBool(v))
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		v := value.Int()
+		if skipZero && v == 0 {
+			return
+		}
+		values.Add(name, strconv.FormatInt(v, 10))
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		v := value.Uint()
+		if skipZero && v == 0 {
+			return
+		}
+		values.Add(name, strconv.FormatUint(v, 10))
+	case reflect.Float32, reflect.Float64:
+		v := value.Float()
+		if skipZero && v == 0 {
+			return
+		}
+		values.Add(name, strconv.FormatFloat(v, 'f', -1, 64))
+	default:
+		v := fmt.Sprint(value.Interface())
+		if skipZero && v == "" {
+			return
+		}
+		values.Add(name, v)
+	}
+}
+
+// CreateMultipartBody creates a multipart form body from typed form fields,
+// an optional JSON body part, and files.
+func CreateMultipartBody(
+	fields any,
+	body any,
+	bodyField string,
+	files map[string][]FilePart,
+) (string, io.Reader, error) {
+	var buf bytes.Buffer
+	writer := multipart.NewWriter(&buf)
+
+	if fields != nil {
+		values := url.Values{}
+		appendStructValues(values, fields, "form", true)
+		for key, entries := range values {
+			for _, entry := range entries {
+				if err := writer.WriteField(key, entry); err != nil {
+					return "", nil, err
+				}
+			}
+		}
+	}
+
+	if body != nil {
+		if bodyField == "" {
+			bodyField = "body"
+		}
+		data, err := json.Marshal(body)
+		if err != nil {
+			return "", nil, err
+		}
+		if err := writer.WriteField(bodyField, string(data)); err != nil {
+			return "", nil, err
+		}
+	}
+
+	for name, parts := range files {
+		for _, part := range parts {
+			partWriter, err := writer.CreateFormFile(name, part.Filename)
+			if err != nil {
+				return "", nil, err
+			}
+			if part.Reader != nil {
+				if _, err := io.Copy(partWriter, part.Reader); err != nil {
+					return "", nil, err
+				}
+			}
+		}
+	}
+
+	if err := writer.Close(); err != nil {
+		return "", nil, err
+	}
+	return writer.FormDataContentType(), &buf, nil
 }
 
 // Simple wrapper for Sprintf

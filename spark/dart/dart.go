@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"path"
+	"sort"
+	"strings"
 
 	"github.com/iancoleman/strcase"
 	"github.com/nanoteck137/pyrin/spark"
@@ -81,6 +83,258 @@ func (g *DartGenerator) mapFieldName(field *spark.ResolvedField) string {
 	}
 
 	return field.Name
+}
+
+func (g *DartGenerator) specType(ty string) string {
+	typeSpec, err := spark.ParseTypeSpec(ty)
+	if err != nil {
+		return "String"
+	}
+	return g.typeSpec(typeSpec)
+}
+
+func (g *DartGenerator) typeSpec(ty spark.TypeSpec) string {
+	switch t := ty.(type) {
+	case *spark.IdentTypeSpec:
+		switch t.Ident {
+		case "string":
+			return "String"
+		case "int":
+			return "int"
+		case "float":
+			return "double"
+		case "bool":
+			return "bool"
+		default:
+			return g.mapName(t.Ident)
+		}
+	case *spark.ArrayTypeSpec:
+		return "List<" + g.typeSpec(t.Element) + ">"
+	case *spark.PtrTypeSpec:
+		return g.typeSpec(t.Base) + "?"
+	case *spark.MapTypeSpec:
+		return "Map<" + g.typeSpec(t.Key) + ", " + g.typeSpec(t.Value) + ">"
+	default:
+		return "String"
+	}
+}
+
+func dartSpecTypeIsArray(ty string) bool {
+	typeSpec, err := spark.ParseTypeSpec(ty)
+	if err != nil {
+		return false
+	}
+	for {
+		ptr, ok := typeSpec.(*spark.PtrTypeSpec)
+		if !ok {
+			break
+		}
+		typeSpec = ptr.Base
+	}
+	_, ok := typeSpec.(*spark.ArrayTypeSpec)
+	return ok
+}
+
+func dartSpecTypeIsNullable(ty string) bool {
+	typeSpec, err := spark.ParseTypeSpec(ty)
+	if err != nil {
+		return false
+	}
+	_, ok := typeSpec.(*spark.PtrTypeSpec)
+	return ok
+}
+
+func (g *DartGenerator) pathParamType(
+	apiSpec *spark.APISpec,
+	endpoint *spark.Endpoint,
+	arg string,
+) string {
+	st, ok := apiSpec.FindStruct(endpoint.Params)
+	if !ok {
+		return "String"
+	}
+	for _, field := range st.Fields {
+		name := spark.TagName(field.Path)
+		if name == "" {
+			name = field.Name
+		}
+		if name == arg || strings.EqualFold(field.Name, arg) {
+			ty := g.specType(field.Type)
+			return strings.TrimSuffix(ty, "?")
+		}
+	}
+	return "String"
+}
+
+func (g *DartGenerator) writeTypedOptions(
+	w *spark.CodeWriter,
+	apiSpec *spark.APISpec,
+	endpoint *spark.Endpoint,
+) bool {
+	hasQuery := endpoint.Query != ""
+	hasHeaders := endpoint.Headers != ""
+	if !hasQuery && !hasHeaders {
+		return false
+	}
+
+	w.IndentWritef("final requestOptions = RequestOptions(\n")
+	w.Indent()
+	w.IndentWritef("query: <String, dynamic>{...?options?.query},\n")
+	w.IndentWritef("headers: <String, dynamic>{...?options?.headers},\n")
+	w.Unindent()
+	w.IndentWritef(");\n")
+
+	if hasQuery {
+		w.IndentWritef("if (query != null) {\n")
+		w.Indent()
+		if queryType, ok := apiSpec.FindStruct(endpoint.Query); ok {
+			for _, field := range queryType.Fields {
+				wire := spark.TagName(field.Query)
+				if wire == "" {
+					continue
+				}
+				prop := "query." + field.Name
+				if dartSpecTypeIsArray(field.Type) {
+					w.IndentWritef("if (%s.isNotEmpty) {\n", prop)
+					w.Indent()
+					w.IndentWritef(
+						"requestOptions.query![%q] = %s;\n",
+						wire,
+						prop,
+					)
+					w.Unindent()
+					w.IndentWritef("}\n")
+				} else if dartSpecTypeIsNullable(field.Type) {
+					w.IndentWritef("if (%s != null) {\n", prop)
+					w.Indent()
+					w.IndentWritef(
+						"requestOptions.query![%q] = %s;\n",
+						wire,
+						prop,
+					)
+					w.Unindent()
+					w.IndentWritef("}\n")
+				} else {
+					w.IndentWritef(
+						"requestOptions.query![%q] = %s;\n",
+						wire,
+						prop,
+					)
+				}
+			}
+		}
+		w.Unindent()
+		w.IndentWritef("}\n")
+	}
+
+	if hasHeaders {
+		w.IndentWritef("if (headers != null) {\n")
+		w.Indent()
+		if headersType, ok := apiSpec.FindStruct(endpoint.Headers); ok {
+			for _, field := range headersType.Fields {
+				wire := spark.TagName(field.Header)
+				if wire == "" {
+					continue
+				}
+				prop := "headers." + field.Name
+				if dartSpecTypeIsNullable(field.Type) {
+					w.IndentWritef("if (%s != null) {\n", prop)
+					w.Indent()
+					w.IndentWritef(
+						"requestOptions.headers![%q] = %s.toString();\n",
+						wire,
+						prop,
+					)
+					w.Unindent()
+					w.IndentWritef("}\n")
+				} else {
+					w.IndentWritef(
+						"requestOptions.headers![%q] = %s.toString();\n",
+						wire,
+						prop,
+					)
+				}
+			}
+		}
+		w.Unindent()
+		w.IndentWritef("}\n")
+	}
+
+	return true
+}
+
+func (g *DartGenerator) writeFormBody(
+	w *spark.CodeWriter,
+	apiSpec *spark.APISpec,
+	endpoint *spark.Endpoint,
+) {
+	w.IndentWritef("final form = FormData();\n")
+	if endpoint.Fields != "" {
+		if fieldsType, ok := apiSpec.FindStruct(endpoint.Fields); ok {
+			for _, field := range fieldsType.Fields {
+				wire := spark.TagName(field.Form)
+				if wire == "" {
+					wire = field.Name
+				}
+				prop := "fields." + field.Name
+				if dartSpecTypeIsArray(field.Type) {
+					w.IndentWritef("for (final value in %s) {\n", prop)
+					w.Indent()
+					w.IndentWritef(
+						"form.fields.add(MapEntry(%q, value.toString()));\n",
+						wire,
+					)
+					w.Unindent()
+					w.IndentWritef("}\n")
+				} else if dartSpecTypeIsNullable(field.Type) {
+					w.IndentWritef("if (%s != null) {\n", prop)
+					w.Indent()
+					w.IndentWritef(
+						"form.fields.add(MapEntry(%q, %s.toString()));\n",
+						wire,
+						prop,
+					)
+					w.Unindent()
+					w.IndentWritef("}\n")
+				} else {
+					w.IndentWritef(
+						"form.fields.add(MapEntry(%q, %s.toString()));\n",
+						wire,
+						prop,
+					)
+				}
+			}
+		}
+	}
+
+	if endpoint.Body != "" {
+		bodyField := endpoint.BodyField
+		if bodyField == "" {
+			bodyField = "body"
+		}
+		w.IndentWritef(
+			"form.fields.add(MapEntry(%q, jsonEncode(body.toJson())));\n",
+			bodyField,
+		)
+	}
+
+	if len(endpoint.Files) > 0 {
+		keys := make([]string, 0, len(endpoint.Files))
+		for key := range endpoint.Files {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			w.IndentWritef("for (final file in files[%q]!) {\n", key)
+			w.Indent()
+			w.IndentWritef(
+				"form.files.add(MapEntry(%q, file));\n",
+				key,
+			)
+			w.Unindent()
+			w.IndentWritef("}\n")
+		}
+	}
 }
 
 func (g *DartGenerator) generateTypeDefinitionCode(out io.Writer, resolver *spark.Resolver) error {
@@ -194,7 +448,11 @@ func (g *DartGenerator) generateField(w *spark.CodeWriter, field *spark.Resolved
 	w.Writef(" %s;\n", name)
 }
 
-func (g *DartGenerator) generateApiEndpoint(w *spark.CodeWriter, e *spark.Endpoint) error {
+func (g *DartGenerator) generateApiEndpoint(
+	w *spark.CodeWriter,
+	apiSpec *spark.APISpec,
+	e *spark.Endpoint,
+) error {
 	newPath, args := utils.ReplacePathArgs(e.Path, g.mapName, func(name string) string {
 		return "$" + name
 	})
@@ -202,6 +460,8 @@ func (g *DartGenerator) generateApiEndpoint(w *spark.CodeWriter, e *spark.Endpoi
 	name := g.mapName(strcase.ToLowerCamel(e.Name))
 	response := g.mapName(e.Response)
 	body := g.mapName(e.Body)
+	query := g.mapName(e.Query)
+	headers := g.mapName(e.Headers)
 
 	if response == "" {
 		response = "NoBody"
@@ -209,7 +469,11 @@ func (g *DartGenerator) generateApiEndpoint(w *spark.CodeWriter, e *spark.Endpoi
 
 	w.IndentWritef("AsyncResultDart<%s, ApiError> %s(", response, name)
 	for _, arg := range args {
-		w.Writef("String %s, ", arg)
+		w.Writef(
+			"%s %s, ",
+			g.pathParamType(apiSpec, e, arg),
+			arg,
+		)
 	}
 
 	if body != "" {
@@ -217,14 +481,26 @@ func (g *DartGenerator) generateApiEndpoint(w *spark.CodeWriter, e *spark.Endpoi
 	}
 
 	w.Writef("{")
+	if query != "" {
+		w.Writef("%s? query, ", query)
+	}
+	if headers != "" {
+		w.Writef("%s? headers, ", headers)
+	}
 	w.Writef("RequestOptions? options")
 	w.Writef("}")
 
 	w.Writef(") async {\n")
 	w.Indent()
 
+	hasOptions := g.writeTypedOptions(w, apiSpec, e)
+	optionsArg := "options"
+	if hasOptions {
+		optionsArg = "requestOptions"
+	}
+
 	w.IndentWritef("final res = await request(\"%s\", \"%s\"", e.Method, newPath)
-	w.Writef(", options: options")
+	w.Writef(", options: %s", optionsArg)
 	if e.Body != "" {
 		w.Writef(", body: body.toJson()")
 	}
@@ -242,14 +518,21 @@ func (g *DartGenerator) generateApiEndpoint(w *spark.CodeWriter, e *spark.Endpoi
 	return nil
 }
 
-func (g *DartGenerator) generateFormEndpoint(w *spark.CodeWriter, e *spark.Endpoint) error {
+func (g *DartGenerator) generateFormEndpoint(
+	w *spark.CodeWriter,
+	apiSpec *spark.APISpec,
+	e *spark.Endpoint,
+) error {
 	newPath, args := utils.ReplacePathArgs(e.Path, g.mapName, func(name string) string {
 		return "$" + name
 	})
 
 	name := g.mapName(strcase.ToLowerCamel(e.Name))
 	response := g.mapName(e.Response)
-	// body := g.mapName(e.Body)
+	query := g.mapName(e.Query)
+	headers := g.mapName(e.Headers)
+	fields := g.mapName(e.Fields)
+	body := g.mapName(e.Body)
 
 	if response == "" {
 		response = "NoBody"
@@ -257,25 +540,45 @@ func (g *DartGenerator) generateFormEndpoint(w *spark.CodeWriter, e *spark.Endpo
 
 	w.IndentWritef("AsyncResultDart<%s, ApiError> %s(", response, name)
 	for _, arg := range args {
-		w.Writef("String %s, ", arg)
+		w.Writef(
+			"%s %s, ",
+			g.pathParamType(apiSpec, e, arg),
+			arg,
+		)
+	}
+	if fields != "" {
+		w.Writef("%s fields, ", fields)
+	}
+	if body != "" {
+		w.Writef("%s body, ", body)
 	}
 
-	w.Writef("FormDataType body, ")
-
-	// if body != "" {
-	// 	w.Writef("%s body, ", body)
-	// }
-
 	w.Writef("{")
+	if len(e.Files) > 0 {
+		w.Writef("required Map<String, List<MultipartFile>> files, ")
+	}
+	if query != "" {
+		w.Writef("%s? query, ", query)
+	}
+	if headers != "" {
+		w.Writef("%s? headers, ", headers)
+	}
 	w.Writef("RequestOptions? options")
 	w.Writef("}")
 
 	w.Writef(") async {\n")
 	w.Indent()
 
+	g.writeFormBody(w, apiSpec, e)
+	hasOptions := g.writeTypedOptions(w, apiSpec, e)
+	optionsArg := "options"
+	if hasOptions {
+		optionsArg = "requestOptions"
+	}
+
 	w.IndentWritef("final res = await requestForm(\"%s\", \"%s\"", e.Method, newPath)
-	w.Writef(", options: options")
-	w.Writef(", body: body")
+	w.Writef(", options: %s", optionsArg)
+	w.Writef(", body: form")
 	w.Writef(");\n")
 
 	if response != "NoBody" {
@@ -290,7 +593,11 @@ func (g *DartGenerator) generateFormEndpoint(w *spark.CodeWriter, e *spark.Endpo
 	return nil
 }
 
-func (g *DartGenerator) generateUrlForEndpoint(w *spark.CodeWriter, e *spark.Endpoint) error {
+func (g *DartGenerator) generateUrlForEndpoint(
+	w *spark.CodeWriter,
+	apiSpec *spark.APISpec,
+	e *spark.Endpoint,
+) error {
 	newPath, args := utils.ReplacePathArgs(e.Path, g.mapName, func(name string) string {
 		return "$" + name
 	})
@@ -303,7 +610,11 @@ func (g *DartGenerator) generateUrlForEndpoint(w *spark.CodeWriter, e *spark.End
 			w.Writef(", ")
 		}
 
-		w.Writef("String %s", arg)
+		w.Writef(
+			"%s %s",
+			g.pathParamType(apiSpec, e, arg),
+			arg,
+		)
 	}
 
 	w.Writef(") {\n")
@@ -323,7 +634,9 @@ func (g *DartGenerator) generateClientCode(out io.Writer, apiSpec *spark.APISpec
 	w := spark.NewCodeWriter(out, indent)
 
 	w.Writef("// %s\n", warningMessage)
+	w.IndentWritef("import 'dart:convert';\n")
 	w.IndentWritef("import 'package:result_dart/result_dart.dart';\n")
+	w.IndentWritef("import 'package:dio/dio.dart' show FormData, MultipartFile;\n")
 	w.IndentWritef("\n")
 
 	w.IndentWritef("import './types.dart';\n")
@@ -350,12 +663,12 @@ func (g *DartGenerator) generateClientCode(out io.Writer, apiSpec *spark.APISpec
 
 		switch endpoint.Type {
 		case spark.EndpointTypeApi:
-			err := g.generateApiEndpoint(&w, &endpoint)
+			err := g.generateApiEndpoint(&w, apiSpec, &endpoint)
 			if err != nil {
 				return err
 			}
 		case spark.EndpointTypeForm:
-			err := g.generateFormEndpoint(&w, &endpoint)
+			err := g.generateFormEndpoint(&w, apiSpec, &endpoint)
 			if err != nil {
 				return err
 			}
@@ -378,7 +691,7 @@ func (g *DartGenerator) generateClientCode(out io.Writer, apiSpec *spark.APISpec
 	for _, endpoint := range apiSpec.Endpoints {
 		w.IndentWritef("\n")
 
-		err := g.generateUrlForEndpoint(&w, &endpoint)
+		err := g.generateUrlForEndpoint(&w, apiSpec, &endpoint)
 		if err != nil {
 			return err
 		}

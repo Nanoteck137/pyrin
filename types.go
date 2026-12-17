@@ -49,11 +49,22 @@ func (h ApiHandler) handlerType() {}
 
 type FormFileSpec struct {
 	NumExpected int
+	MaxCount    int
+	MaxSize     int64
 }
 
 type FormSpec struct {
-	BodyType any
-	Files    map[string]FormFileSpec
+	BodyType   any
+	FieldsType any
+	Files      map[string]FormFileSpec
+	BodyField  string
+}
+
+func (s *FormSpec) bodyField() string {
+	if s != nil && s.BodyField != "" {
+		return s.BodyField
+	}
+	return formBodyKey
 }
 
 type FormApiHandler struct {

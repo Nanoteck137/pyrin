@@ -165,20 +165,88 @@ func (g *GolangGenerator) generateField(w *spark.CodeWriter, field *spark.Resolv
 
 	w.Writef("%s ", name)
 	g.generateFieldType(w, field.Type)
-	w.Writef(" `")
-	w.Writef("json:\"")
-	w.Writef("%s", field.Name)
-	// TODO(patrik): Should this be here?
-	if isPointer {
-		w.Writef(",omitempty")
-	}
-	w.Writef("\"")
 
-	w.Writef("`")
-	w.Writef("\n")
+	jsonTag := field.Name
+	if isPointer {
+		jsonTag += ",omitempty"
+	}
+	tags := []string{fmt.Sprintf(`json:"%s"`, jsonTag)}
+	if field.Query != "" {
+		tags = append(tags, fmt.Sprintf(`query:"%s"`, field.Query))
+	}
+	if field.Path != "" {
+		tags = append(tags, fmt.Sprintf(`path:"%s"`, field.Path))
+	}
+	if field.Header != "" {
+		tags = append(tags, fmt.Sprintf(`header:"%s"`, field.Header))
+	}
+	if field.Form != "" {
+		tags = append(tags, fmt.Sprintf(`form:"%s"`, field.Form))
+	}
+
+	w.Writef(" `%s`\n", strings.Join(tags, " "))
 }
 
-func (g *GolangGenerator) generateApiEndpoint(w *spark.CodeWriter, e *spark.Endpoint) error {
+func (g *GolangGenerator) specType(ty string) string {
+	typeSpec, err := spark.ParseTypeSpec(ty)
+	if err != nil {
+		return "string"
+	}
+	return g.typeSpec(typeSpec)
+}
+
+func (g *GolangGenerator) typeSpec(ty spark.TypeSpec) string {
+	switch t := ty.(type) {
+	case *spark.IdentTypeSpec:
+		switch t.Ident {
+		case "string":
+			return "string"
+		case "int":
+			return "int"
+		case "float":
+			return "float32"
+		case "bool":
+			return "bool"
+		default:
+			return g.mapName(t.Ident)
+		}
+	case *spark.ArrayTypeSpec:
+		return "[]" + g.typeSpec(t.Element)
+	case *spark.PtrTypeSpec:
+		return "*" + g.typeSpec(t.Base)
+	case *spark.MapTypeSpec:
+		return "map[" + g.typeSpec(t.Key) + "]" + g.typeSpec(t.Value)
+	default:
+		return "string"
+	}
+}
+
+func (g *GolangGenerator) pathParamType(
+	apiSpec *spark.APISpec,
+	endpoint *spark.Endpoint,
+	arg string,
+) string {
+	st, ok := apiSpec.FindStruct(endpoint.Params)
+	if !ok {
+		return "string"
+	}
+	for _, field := range st.Fields {
+		name := spark.TagName(field.Path)
+		if name == "" {
+			name = field.Name
+		}
+		if name == arg || strings.EqualFold(field.Name, arg) {
+			return g.specType(field.Type)
+		}
+	}
+	return "string"
+}
+
+func (g *GolangGenerator) generateApiEndpoint(
+	w *spark.CodeWriter,
+	apiSpec *spark.APISpec,
+	e *spark.Endpoint,
+) error {
 	newPath, args := utils.ReplacePathArgs(e.Path, g.mapName, func(name string) string {
 		return "%v"
 	})
@@ -186,6 +254,8 @@ func (g *GolangGenerator) generateApiEndpoint(w *spark.CodeWriter, e *spark.Endp
 	name := g.mapName(e.Name)
 	response := g.mapName(e.Response)
 	body := g.mapName(e.Body)
+	query := g.mapName(e.Query)
+	headers := g.mapName(e.Headers)
 
 	if response == "" {
 		response = "any"
@@ -194,7 +264,14 @@ func (g *GolangGenerator) generateApiEndpoint(w *spark.CodeWriter, e *spark.Endp
 	b := strings.Builder{}
 
 	for _, v := range args {
-		fmt.Fprintf(&b, "%s string, ", v)
+		fmt.Fprintf(&b, "%s %s, ", v, g.pathParamType(apiSpec, e, v))
+	}
+
+	if query != "" {
+		fmt.Fprintf(&b, "query *%s, ", query)
+	}
+	if headers != "" {
+		fmt.Fprintf(&b, "headers *%s, ", headers)
 	}
 
 	if body != "" {
@@ -205,6 +282,21 @@ func (g *GolangGenerator) generateApiEndpoint(w *spark.CodeWriter, e *spark.Endp
 
 	w.IndentWritef("func (c *Client) %v(%s) (*%s, error) {\n", name, b.String(), response)
 	w.Indent()
+
+	if query != "" {
+		w.IndentWritef("if query != nil {\n")
+		w.Indent()
+		w.IndentWritef("options.Query = AppendQueryValues(options.Query, query)\n")
+		w.Unindent()
+		w.IndentWritef("}\n")
+	}
+	if headers != "" {
+		w.IndentWritef("if headers != nil {\n")
+		w.Indent()
+		w.IndentWritef("options.Header = AppendHeaderValues(options.Header, headers)\n")
+		w.Unindent()
+		w.IndentWritef("}\n")
+	}
 
 	if len(args) > 0 {
 		b := strings.Builder{}
@@ -251,14 +343,22 @@ func (g *GolangGenerator) generateApiEndpoint(w *spark.CodeWriter, e *spark.Endp
 	return nil
 }
 
-func (g *GolangGenerator) generateFormEndpoint(w *spark.CodeWriter, e *spark.Endpoint) error {
+func (g *GolangGenerator) generateFormEndpoint(
+	w *spark.CodeWriter,
+	apiSpec *spark.APISpec,
+	e *spark.Endpoint,
+) error {
 	newPath, args := utils.ReplacePathArgs(e.Path, g.mapName, func(name string) string {
 		return "%v"
 	})
 
 	name := g.mapName(e.Name)
 	response := g.mapName(e.Response)
-	// body := g.mapName(e.Body)
+	query := g.mapName(e.Query)
+	headers := g.mapName(e.Headers)
+	fields := g.mapName(e.Fields)
+	body := g.mapName(e.Body)
+	files := len(e.Files) > 0
 
 	if response == "" {
 		response = "any"
@@ -267,16 +367,44 @@ func (g *GolangGenerator) generateFormEndpoint(w *spark.CodeWriter, e *spark.End
 	b := strings.Builder{}
 
 	for _, v := range args {
-		fmt.Fprintf(&b, "%s string, ", v)
+		fmt.Fprintf(&b, "%s %s, ", v, g.pathParamType(apiSpec, e, v))
 	}
 
-	fmt.Fprintf(&b, "boundary string, ")
-	fmt.Fprintf(&b, "body Reader, ")
+	if query != "" {
+		fmt.Fprintf(&b, "query *%s, ", query)
+	}
+	if headers != "" {
+		fmt.Fprintf(&b, "headers *%s, ", headers)
+	}
+	if fields != "" {
+		fmt.Fprintf(&b, "fields *%s, ", fields)
+	}
+	if body != "" {
+		fmt.Fprintf(&b, "body %s, ", body)
+	}
+	if files {
+		fmt.Fprintf(&b, "files map[string][]FilePart, ")
+	}
 
 	fmt.Fprintf(&b, "options Options")
 
 	w.IndentWritef("func (c *Client) %v(%s) (*%s, error) {\n", name, b.String(), response)
 	w.Indent()
+
+	if query != "" {
+		w.IndentWritef("if query != nil {\n")
+		w.Indent()
+		w.IndentWritef("options.Query = AppendQueryValues(options.Query, query)\n")
+		w.Unindent()
+		w.IndentWritef("}\n")
+	}
+	if headers != "" {
+		w.IndentWritef("if headers != nil {\n")
+		w.Indent()
+		w.IndentWritef("options.Header = AppendHeaderValues(options.Header, headers)\n")
+		w.Unindent()
+		w.IndentWritef("}\n")
+	}
 
 	if len(args) > 0 {
 		b := strings.Builder{}
@@ -296,6 +424,36 @@ func (g *GolangGenerator) generateFormEndpoint(w *spark.CodeWriter, e *spark.End
 	w.Unindent()
 	w.IndentWritef("}\n")
 
+	fieldsExpr := "nil"
+	if fields != "" {
+		fieldsExpr = "fields"
+	}
+	bodyExpr := "nil"
+	if body != "" {
+		bodyExpr = "body"
+	}
+	filesExpr := "nil"
+	if files {
+		filesExpr = "files"
+	}
+	bodyField := e.BodyField
+	if bodyField == "" {
+		bodyField = "body"
+	}
+
+	w.IndentWritef(
+		"contentType, bodyReader, err := CreateMultipartBody(%s, %s, %q, %s)\n",
+		fieldsExpr,
+		bodyExpr,
+		bodyField,
+		filesExpr,
+	)
+	w.IndentWritef("if err != nil {\n")
+	w.Indent()
+	w.IndentWritef("return nil, err\n")
+	w.Unindent()
+	w.IndentWritef("}\n")
+
 	w.Writef("\n")
 
 	w.IndentWritef("data := RequestData{\n")
@@ -309,7 +467,10 @@ func (g *GolangGenerator) generateFormEndpoint(w *spark.CodeWriter, e *spark.End
 	w.Unindent()
 	w.IndentWritef("}\n")
 
-	w.IndentWritef("return RequestForm[%s](data, boundary, body)\n", response)
+	w.IndentWritef(
+		"return RequestFormRaw[%s](data, contentType, bodyReader)\n",
+		response,
+	)
 
 	w.Unindent()
 	w.IndentWritef("}\n")
@@ -317,7 +478,11 @@ func (g *GolangGenerator) generateFormEndpoint(w *spark.CodeWriter, e *spark.End
 	return nil
 }
 
-func (g *GolangGenerator) generateUrlForEndpoint(w *spark.CodeWriter, e *spark.Endpoint) error {
+func (g *GolangGenerator) generateUrlForEndpoint(
+	w *spark.CodeWriter,
+	apiSpec *spark.APISpec,
+	e *spark.Endpoint,
+) error {
 	newPath, args := utils.ReplacePathArgs(e.Path, g.mapName, func(name string) string {
 		return "%v"
 	})
@@ -331,7 +496,7 @@ func (g *GolangGenerator) generateUrlForEndpoint(w *spark.CodeWriter, e *spark.E
 			fmt.Fprintf(&b, ", ")
 		}
 
-		fmt.Fprintf(&b, "%s string", v)
+		fmt.Fprintf(&b, "%s %s", v, g.pathParamType(apiSpec, e, v))
 	}
 
 	w.IndentWritef("func (c *ClientUrls) %v(%s) (*URL, error) {\n", name, b.String())
@@ -368,12 +533,12 @@ func (g *GolangGenerator) generateClientCode(w io.Writer, apiSpec *spark.APISpec
 
 		switch endpoint.Type {
 		case spark.EndpointTypeApi:
-			err := g.generateApiEndpoint(&cw, &endpoint)
+			err := g.generateApiEndpoint(&cw, apiSpec, &endpoint)
 			if err != nil {
 				return err
 			}
 		case spark.EndpointTypeForm:
-			err := g.generateFormEndpoint(&cw, &endpoint)
+			err := g.generateFormEndpoint(&cw, apiSpec, &endpoint)
 			if err != nil {
 				return err
 			}
@@ -383,7 +548,7 @@ func (g *GolangGenerator) generateClientCode(w io.Writer, apiSpec *spark.APISpec
 	for _, endpoint := range apiSpec.Endpoints {
 		cw.IndentWritef("\n")
 
-		err := g.generateUrlForEndpoint(&cw, &endpoint)
+		err := g.generateUrlForEndpoint(&cw, apiSpec, &endpoint)
 		if err != nil {
 			return err
 		}

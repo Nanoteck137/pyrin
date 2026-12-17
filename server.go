@@ -239,9 +239,9 @@ func validateForm(spec *FormSpec, form *multipart.Form) error {
 	extra := make(map[string]string)
 
 	if spec.BodyType != nil {
-		data, exists := form.Value[formBodyKey]
+		data, exists := form.Value[spec.bodyField()]
 		if !exists && len(data) < 1 {
-			extra[formBodyKey] = "contains no data"
+			extra[spec.bodyField()] = "contains no data"
 		}
 	}
 
@@ -254,6 +254,25 @@ func validateForm(spec *FormSpec, form *multipart.Form) error {
 				len(files),
 			)
 			continue
+		}
+		if spec.MaxCount > 0 && len(files) > spec.MaxCount {
+			extra[field] = fmt.Sprintf(
+				"expected at most %d files, got %d",
+				spec.MaxCount,
+				len(files),
+			)
+			continue
+		}
+		if spec.MaxSize > 0 {
+			for _, file := range files {
+				if file.Size > spec.MaxSize {
+					extra[field] = fmt.Sprintf(
+						"file exceeds maximum size of %d bytes",
+						spec.MaxSize,
+					)
+					break
+				}
+			}
 		}
 	}
 

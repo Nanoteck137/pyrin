@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"path"
+	"sort"
+	"strings"
 
 	"github.com/iancoleman/strcase"
 	"github.com/nanoteck137/pyrin/spark"
@@ -81,6 +83,259 @@ func (g *TypescriptGenerator) mapFieldName(field *spark.ResolvedField) string {
 	}
 
 	return field.Name
+}
+
+func (g *TypescriptGenerator) specType(ty string) string {
+	typeSpec, err := spark.ParseTypeSpec(ty)
+	if err != nil {
+		return "string"
+	}
+	return g.typeSpec(typeSpec)
+}
+
+func (g *TypescriptGenerator) typeSpec(ty spark.TypeSpec) string {
+	switch t := ty.(type) {
+	case *spark.IdentTypeSpec:
+		switch t.Ident {
+		case "string":
+			return "string"
+		case "int", "float":
+			return "number"
+		case "bool":
+			return "boolean"
+		default:
+			return "api." + g.mapName(t.Ident)
+		}
+	case *spark.ArrayTypeSpec:
+		return "(" + g.typeSpec(t.Element) + ")[]"
+	case *spark.PtrTypeSpec:
+		return g.typeSpec(t.Base) + " | null"
+	case *spark.MapTypeSpec:
+		return "Record<" + g.typeSpec(t.Key) + ", " + g.typeSpec(t.Value) + ">"
+	default:
+		return "string"
+	}
+}
+
+func tsSpecTypeIsArray(ty string) bool {
+	typeSpec, err := spark.ParseTypeSpec(ty)
+	if err != nil {
+		return false
+	}
+	for {
+		ptr, ok := typeSpec.(*spark.PtrTypeSpec)
+		if !ok {
+			break
+		}
+		typeSpec = ptr.Base
+	}
+	_, ok := typeSpec.(*spark.ArrayTypeSpec)
+	return ok
+}
+
+func (g *TypescriptGenerator) pathParamType(
+	apiSpec *spark.APISpec,
+	endpoint *spark.Endpoint,
+	arg string,
+) string {
+	st, ok := apiSpec.FindStruct(endpoint.Params)
+	if !ok {
+		return "string"
+	}
+	for _, field := range st.Fields {
+		name := spark.TagName(field.Path)
+		if name == "" {
+			name = field.Name
+		}
+		if name == arg || strings.EqualFold(field.Name, arg) {
+			return g.specType(field.Type)
+		}
+	}
+	return "string"
+}
+
+func (g *TypescriptGenerator) writeTypedOptions(
+	w *spark.CodeWriter,
+	apiSpec *spark.APISpec,
+	endpoint *spark.Endpoint,
+) bool {
+	hasQuery := endpoint.Query != ""
+	hasHeaders := endpoint.Headers != ""
+	if !hasQuery && !hasHeaders {
+		return false
+	}
+
+	w.IndentWritef("const requestOptions: ExtraOptions = { ...options };\n")
+
+	if hasQuery {
+		w.IndentWritef("if (query) {\n")
+		w.Indent()
+		w.IndentWritef(
+			"const queryValues: Record<string, string | string[] | undefined> = { ...(requestOptions.query ?? {}) };\n",
+		)
+		if queryType, ok := apiSpec.FindStruct(endpoint.Query); ok {
+			for _, field := range queryType.Fields {
+				wire := spark.TagName(field.Query)
+				if wire == "" {
+					continue
+				}
+				prop := fmt.Sprintf("query[%q]", field.Name)
+				if tsSpecTypeIsArray(field.Type) {
+					w.IndentWritef(
+						"if (%s !== undefined && %s !== null) {\n",
+						prop,
+						prop,
+					)
+					w.Indent()
+					w.IndentWritef(
+						"queryValues[%q] = %s.map((value) => String(value));\n",
+						wire,
+						prop,
+					)
+					w.Unindent()
+					w.IndentWritef("}\n")
+				} else {
+					w.IndentWritef(
+						"if (%s !== undefined && %s !== null) {\n",
+						prop,
+						prop,
+					)
+					w.Indent()
+					w.IndentWritef(
+						"queryValues[%q] = String(%s);\n",
+						wire,
+						prop,
+					)
+					w.Unindent()
+					w.IndentWritef("}\n")
+				}
+			}
+		}
+		w.IndentWritef("requestOptions.query = queryValues;\n")
+		w.Unindent()
+		w.IndentWritef("}\n")
+	}
+
+	if hasHeaders {
+		w.IndentWritef("if (headers) {\n")
+		w.Indent()
+		w.IndentWritef(
+			"const headerValues: Record<string, string> = { ...(requestOptions.headers ?? {}) };\n",
+		)
+		if headersType, ok := apiSpec.FindStruct(endpoint.Headers); ok {
+			for _, field := range headersType.Fields {
+				wire := spark.TagName(field.Header)
+				if wire == "" {
+					continue
+				}
+				prop := fmt.Sprintf("headers[%q]", field.Name)
+				w.IndentWritef(
+					"if (%s !== undefined && %s !== null) {\n",
+					prop,
+					prop,
+				)
+				w.Indent()
+				w.IndentWritef(
+					"headerValues[%q] = String(%s);\n",
+					wire,
+					prop,
+				)
+				w.Unindent()
+				w.IndentWritef("}\n")
+			}
+		}
+		w.IndentWritef("requestOptions.headers = headerValues;\n")
+		w.Unindent()
+		w.IndentWritef("}\n")
+	}
+
+	return true
+}
+
+func (g *TypescriptGenerator) writeFormBody(
+	w *spark.CodeWriter,
+	apiSpec *spark.APISpec,
+	endpoint *spark.Endpoint,
+) {
+	w.IndentWritef("const form = new FormData();\n")
+
+	if endpoint.Fields != "" {
+		w.IndentWritef("if (fields) {\n")
+		w.Indent()
+		if fieldsType, ok := apiSpec.FindStruct(endpoint.Fields); ok {
+			for _, field := range fieldsType.Fields {
+				wire := spark.TagName(field.Form)
+				if wire == "" {
+					wire = field.Name
+				}
+				prop := fmt.Sprintf("fields[%q]", field.Name)
+				if tsSpecTypeIsArray(field.Type) {
+					w.IndentWritef(
+						"for (const value of %s ?? []) {\n",
+						prop,
+					)
+					w.Indent()
+					w.IndentWritef(
+						"form.append(%q, String(value));\n",
+						wire,
+					)
+					w.Unindent()
+					w.IndentWritef("}\n")
+				} else {
+					w.IndentWritef(
+						"if (%s !== undefined && %s !== null) {\n",
+						prop,
+						prop,
+					)
+					w.Indent()
+					w.IndentWritef(
+						"form.append(%q, String(%s));\n",
+						wire,
+						prop,
+					)
+					w.Unindent()
+					w.IndentWritef("}\n")
+				}
+			}
+		}
+		w.Unindent()
+		w.IndentWritef("}\n")
+	}
+
+	if endpoint.Body != "" {
+		bodyField := endpoint.BodyField
+		if bodyField == "" {
+			bodyField = "body"
+		}
+		w.IndentWritef(
+			"form.append(%q, JSON.stringify(body));\n",
+			bodyField,
+		)
+	}
+
+	if len(endpoint.Files) > 0 {
+		keys := make([]string, 0, len(endpoint.Files))
+		for key := range endpoint.Files {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			prop := fmt.Sprintf("files[%q]", key)
+			w.IndentWritef("if (Array.isArray(%s)) {\n", prop)
+			w.Indent()
+			w.IndentWritef("for (const file of %s) {\n", prop)
+			w.Indent()
+			w.IndentWritef("form.append(%q, file);\n", key)
+			w.Unindent()
+			w.IndentWritef("}\n")
+			w.Unindent()
+			w.IndentWritef("} else {\n")
+			w.Indent()
+			w.IndentWritef("form.append(%q, %s);\n", key, prop)
+			w.Unindent()
+			w.IndentWritef("}\n")
+		}
+	}
 }
 
 func (g *TypescriptGenerator) generateTypeDefinitionCode(out io.Writer, resolver *spark.Resolver) error {
@@ -173,7 +428,11 @@ func (g *TypescriptGenerator) generateField(w *spark.CodeWriter, field *spark.Re
 	w.Writef(",\n")
 }
 
-func (g *TypescriptGenerator) generateApiEndpoint(w *spark.CodeWriter, e *spark.Endpoint) error {
+func (g *TypescriptGenerator) generateApiEndpoint(
+	w *spark.CodeWriter,
+	apiSpec *spark.APISpec,
+	e *spark.Endpoint,
+) error {
 	newPath, args := utils.ReplacePathArgs(e.Path, g.mapName, func(name string) string {
 		return "${" + name + "}"
 	})
@@ -181,23 +440,35 @@ func (g *TypescriptGenerator) generateApiEndpoint(w *spark.CodeWriter, e *spark.
 	name := g.mapName(strcase.ToLowerCamel(e.Name))
 	response := g.mapName(e.Response)
 	body := g.mapName(e.Body)
+	query := g.mapName(e.Query)
+	headers := g.mapName(e.Headers)
 
-	w.IndentWritef("%s", name)
-	w.Writef("(")
-
+	var params []string
 	for _, arg := range args {
-		w.Writef("%s: string, ", arg)
+		params = append(
+			params,
+			fmt.Sprintf("%s: %s", arg, g.pathParamType(apiSpec, e, arg)),
+		)
 	}
-
 	if body != "" {
-		w.Writef("body: api.%s, ", body)
+		params = append(params, fmt.Sprintf("body: api.%s", body))
 	}
+	if query != "" {
+		params = append(params, fmt.Sprintf("query?: api.%s", query))
+	}
+	if headers != "" {
+		params = append(params, fmt.Sprintf("headers?: api.%s", headers))
+	}
+	params = append(params, "options?: ExtraOptions")
 
-	w.Writef("options?: ExtraOptions")
-
-	w.Writef(") {\n")
-
+	w.IndentWritef("%s(%s) {\n", name, strings.Join(params, ", "))
 	w.Indent()
+
+	hasOptions := g.writeTypedOptions(w, apiSpec, e)
+	optionsArg := "options"
+	if hasOptions {
+		optionsArg = "requestOptions"
+	}
 
 	w.IndentWritef("return this.request(")
 
@@ -223,8 +494,7 @@ func (g *TypescriptGenerator) generateApiEndpoint(w *spark.CodeWriter, e *spark.
 		w.Writef(", undefined")
 	}
 
-	w.Writef(", options")
-
+	w.Writef(", %s", optionsArg)
 	w.Writef(")\n")
 	w.Unindent()
 
@@ -233,29 +503,67 @@ func (g *TypescriptGenerator) generateApiEndpoint(w *spark.CodeWriter, e *spark.
 	return nil
 }
 
-func (g *TypescriptGenerator) generateFormEndpoint(w *spark.CodeWriter, e *spark.Endpoint) error {
+func (g *TypescriptGenerator) generateFormEndpoint(
+	w *spark.CodeWriter,
+	apiSpec *spark.APISpec,
+	e *spark.Endpoint,
+) error {
 	newPath, args := utils.ReplacePathArgs(e.Path, g.mapName, func(name string) string {
 		return "${" + name + "}"
 	})
 
 	name := g.mapName(strcase.ToLowerCamel(e.Name))
 	response := g.mapName(e.Response)
-	// body := g.mapName(e.Body)
+	query := g.mapName(e.Query)
+	headers := g.mapName(e.Headers)
+	fields := g.mapName(e.Fields)
+	body := g.mapName(e.Body)
 
-	w.IndentWritef("%s", name)
-	w.Writef("(")
-
+	var params []string
 	for _, arg := range args {
-		w.Writef("%s: string, ", arg)
+		params = append(
+			params,
+			fmt.Sprintf("%s: %s", arg, g.pathParamType(apiSpec, e, arg)),
+		)
 	}
+	if fields != "" {
+		params = append(params, fmt.Sprintf("fields: api.%s", fields))
+	}
+	if body != "" {
+		params = append(params, fmt.Sprintf("body: api.%s", body))
+	}
+	if len(e.Files) > 0 {
+		keys := make([]string, 0, len(e.Files))
+		for key := range e.Files {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		fileTypes := make([]string, 0, len(keys))
+		for _, key := range keys {
+			fileTypes = append(fileTypes, fmt.Sprintf("%q: File | File[]", key))
+		}
+		params = append(
+			params,
+			"files: { "+strings.Join(fileTypes, ", ")+" }",
+		)
+	}
+	if query != "" {
+		params = append(params, fmt.Sprintf("query?: api.%s", query))
+	}
+	if headers != "" {
+		params = append(params, fmt.Sprintf("headers?: api.%s", headers))
+	}
+	params = append(params, "options?: ExtraOptions")
 
-	w.Writef("body: FormData, ")
-
-	w.Writef("options?: ExtraOptions")
-
-	w.Writef(") {\n")
-
+	w.IndentWritef("%s(%s) {\n", name, strings.Join(params, ", "))
 	w.Indent()
+
+	g.writeFormBody(w, apiSpec, e)
+	hasOptions := g.writeTypedOptions(w, apiSpec, e)
+	optionsArg := "options"
+	if hasOptions {
+		optionsArg = "requestOptions"
+	}
 
 	w.IndentWritef("return this.requestForm(")
 
@@ -274,11 +582,8 @@ func (g *TypescriptGenerator) generateFormEndpoint(w *spark.CodeWriter, e *spark
 	}
 
 	w.Writef(", z.any()")
-
-	w.Writef(", body")
-
-	w.Writef(", options")
-
+	w.Writef(", form")
+	w.Writef(", %s", optionsArg)
 	w.Writef(")\n")
 	w.Unindent()
 
@@ -287,7 +592,11 @@ func (g *TypescriptGenerator) generateFormEndpoint(w *spark.CodeWriter, e *spark
 	return nil
 }
 
-func (g *TypescriptGenerator) generateUrlForEndpoint(w *spark.CodeWriter, e *spark.Endpoint) error {
+func (g *TypescriptGenerator) generateUrlForEndpoint(
+	w *spark.CodeWriter,
+	apiSpec *spark.APISpec,
+	e *spark.Endpoint,
+) error {
 	newPath, args := utils.ReplacePathArgs(e.Path, g.mapName, func(name string) string {
 		return "${" + name + "}"
 	})
@@ -302,7 +611,11 @@ func (g *TypescriptGenerator) generateUrlForEndpoint(w *spark.CodeWriter, e *spa
 			w.Writef(", ")
 		}
 
-		w.Writef("%s: string", arg)
+		w.Writef(
+			"%s: %s",
+			arg,
+			g.pathParamType(apiSpec, e, arg),
+		)
 	}
 
 	w.Writef(") {\n")
@@ -355,12 +668,12 @@ func (g *TypescriptGenerator) generateClientCode(out io.Writer, apiSpec *spark.A
 
 		switch endpoint.Type {
 		case spark.EndpointTypeApi:
-			err := g.generateApiEndpoint(&w, &endpoint)
+			err := g.generateApiEndpoint(&w, apiSpec, &endpoint)
 			if err != nil {
 				return err
 			}
 		case spark.EndpointTypeForm:
-			err := g.generateFormEndpoint(&w, &endpoint)
+			err := g.generateFormEndpoint(&w, apiSpec, &endpoint)
 			if err != nil {
 				return err
 			}
@@ -397,7 +710,7 @@ func (g *TypescriptGenerator) generateClientCode(out io.Writer, apiSpec *spark.A
 	for _, endpoint := range apiSpec.Endpoints {
 		w.IndentWritef("\n")
 
-		err := g.generateUrlForEndpoint(&w, &endpoint)
+		err := g.generateUrlForEndpoint(&w, apiSpec, &endpoint)
 		if err != nil {
 			return err
 		}

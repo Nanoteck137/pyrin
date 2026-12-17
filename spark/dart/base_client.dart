@@ -11,6 +11,8 @@ class ApiError {
   final String type;
   final int code;
   final String message;
+
+  bool isType(String errorType) => type == errorType;
 }
 
 class NoBody {}
@@ -89,7 +91,6 @@ class BaseApiClient {
     FormData? body,
   }) async {
     final headers = <String, dynamic>{...this.headers};
-    headers["Content-Type"] = "multipart/form-data";
 
     if (options?.headers != null) {
       headers.addAll(options!.headers!);

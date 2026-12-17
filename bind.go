@@ -51,6 +51,27 @@ func Headers[T any](c Context) (T, error) {
 	})
 }
 
+// Form binds multipart form value fields into T using `form` struct tags.
+// Files are read separately with FormFiles.
+func Form[T any](c Context) (T, error) {
+	return bindStruct[T](c, "form", func(c Context, name string) ([]string, bool) {
+		req := c.Request()
+		if req.MultipartForm != nil {
+			values, exists := req.MultipartForm.Value[name]
+			if exists {
+				return values, true
+			}
+		}
+		if req.PostForm != nil {
+			values, exists := req.PostForm[name]
+			if exists {
+				return values, true
+			}
+		}
+		return nil, false
+	})
+}
+
 func bindStruct[T any](
 	c Context,
 	tag string,

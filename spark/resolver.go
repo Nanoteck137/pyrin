@@ -42,6 +42,10 @@ type ResolvedField struct {
 	Name               string
 	Type               FieldType
 	OmitEmpty          bool
+	Query              string
+	Path               string
+	Header             string
+	Form               string
 }
 
 type ResolvedStruct struct {
@@ -159,6 +163,10 @@ func (resolver *Resolver) ResolveField(decl *StructDecl, field *FieldDecl) (Reso
 		Name:               field.Name,
 		Type:               ty,
 		OmitEmpty:          field.OmitEmpty,
+		Query:              field.Query,
+		Path:               field.Path,
+		Header:             field.Header,
+		Form:               field.Form,
 	}, nil
 }
 
@@ -199,11 +207,20 @@ func (resolver *Resolver) resolveExtendedStruct(decl *StructDecl) (*ResolvedStru
 
 		if found {
 			fields[index].Type = ty
+			fields[index].OmitEmpty = df.OmitEmpty
+			fields[index].Query = df.Query
+			fields[index].Path = df.Path
+			fields[index].Header = df.Header
+			fields[index].Form = df.Form
 		} else {
 			fields = append(fields, ResolvedField{
 				Name:      df.Name,
 				Type:      ty,
 				OmitEmpty: df.OmitEmpty,
+				Query:     df.Query,
+				Path:      df.Path,
+				Header:    df.Header,
+				Form:      df.Form,
 			})
 		}
 	}
@@ -299,6 +316,10 @@ func CreateResolverFromAPISpec(s *APISpec) (*Resolver, error) {
 				Name:      f.Name,
 				Type:      fieldType,
 				OmitEmpty: f.OmitEmpty,
+				Query:     f.Query,
+				Path:      f.Path,
+				Header:    f.Header,
+				Form:      f.Form,
 			})
 		}
 

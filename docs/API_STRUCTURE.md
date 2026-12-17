@@ -236,7 +236,7 @@ Cross-reference existing pyrin issues: #44 (error handling from handlers),
 
 ## 6. Pagination and query conventions
 
-Provide optional standard primitives:
+Implemented reusable primitives:
 
 ```go
 type PageParams struct {
@@ -252,47 +252,59 @@ type Page struct {
 }
 ```
 
-Or at minimum make query structs first-class so consuming projects can own
-filter/sort conventions consistently. This removes Watchbook's mixed
-`page`/`perPage` vs `limit`, `query` vs `term`, and differing default sizes.
+`PageParams` has `Offset()` / `Limit()`, and `NewPage(params, totalItems)` builds
+`Page`. Consumers can bind `pyrin.Query[pyrin.PageParams](c)` or define their
+own filter/sort structs with the same tag system.
 
 ## 7. Multipart/form model
 
-- Allow a typed multipart request struct with values and file fields.
-- Support JSON body part without requiring the literal field name `body`, while
-  keeping backward compatibility.
-- Generate client helpers that build `FormData` from typed request fields/files
-  and enforce file count/size limits.
-- Emit form field/file constraints into the spec.
-- Add body size limits and better content-type validation.
+Implemented:
+
+- `FormSpec` supports `BodyType`, `FieldsType`, `Files`, and configurable
+  `BodyField` (default `"body"`).
+- `pyrin.Form[T](c)` binds multipart text fields using `form` tags, with the
+  same defaults/validation/causes as other binders.
+- `FormFileSpec` supports `NumExpected`, `MaxCount`, and `MaxSize`; server
+  validation returns structured `FORM_VALIDATION_ERROR` extras.
+- Spec/OpenAPI emit `fields`, `bodyField`, and per-file constraints
+  (`minCount`, `maxCount`, `maxSize`).
+- Generated Go/TypeScript/Dart form methods accept typed fields/body and files
+  and build the multipart body automatically (Go `CreateMultipartBody`,
+  TypeScript `FormData`, Dart `FormData`).
+
+Still planned: body size limits beyond file constraints and richer multipart
+content-type options.
 
 Cross-reference existing pyrin issue: #47 (generate TypeScript form methods).
 
 ## 8. Runtime introspection and testing
 
-- Expose the underlying `http.Handler` / `ServeHTTP` and route metadata at
-  runtime for `httptest` based tests.
-- Add in-process test helpers and context helpers for request-scoped values
-  (auth user, request ID, etc.).
-- Provide a `pyrin routes`/spec validation mode that fails CI when generated
-  spec/clients are stale or routes lack metadata.
-- Use the same route metadata to generate API endpoint inventories and OpenAPI
-  docs.
+Still planned:
+
+- Expose additional runtime metadata/introspection APIs beyond the server's
+  route registration and `httptest` usable `NewServer` handler.
+- Add context helpers for request-scoped values (auth user, request ID, etc.).
+- Add a spec/client staleness validation mode for CI.
+- Use route metadata to generate endpoint inventories automatically.
 
 Cross-reference existing pyrin issues: #6 (tests), #22 (SSE), #27 (normal
 handler codegen).
 
 ## 9. Generated client improvements
 
-Once the spec carries the extra metadata:
+Implemented:
 
-- TypeScript: typed query/path/header params, form-data helper methods, typed
-  error handling, raw/stream responses.
-- Go: context-aware requests, typed query param structs/helpers, typed errors,
-  stream/raw response helpers.
-- Dart: parity for query/path/form metadata.
-- Ensure generators either consume the OpenAPI output or `APISpec` with the
-  enriched fields (keep `misc/pyrin.json` compatible for existing consumers).
+- TypeScript: typed query/header params, typed path params, typed form-data
+  helper methods using `FormData`, streaming/raw support via base client.
+- Go: typed path/query/header params (generated tags + reflection helpers),
+  typed multipart helper (`CreateMultipartBody`/`FilePart`), `ApiError.IsType`.
+- Dart: typed query/header/path params, typed form-data helper using Dio
+  `FormData`/`MultipartFile`, `ApiError.isType`.
+- `APISpec.OpenAPI`/`SaveOpenAPI` and `pyrin openapi` command; `cmd/test`
+  writes `openapi.json` alongside `pyrin.json`.
+
+Still planned: context-aware Go requests, per-endpoint typed error unions and
+raw/stream convenience methods in typed clients.
 
 ## Phased implementation plan
 
@@ -323,11 +335,15 @@ query/path/header/body/form binding and client generation (`-generate`,
 - [ ] Typed client error mapping and request ID/correlation hooks (moved to
       client generation phase).
 
-### Phase 4 — Form, OpenAPI and client generation
-- [ ] Typed multipart request model and client form helpers.
-- [ ] OpenAPI 3.1 export.
-- [ ] Typed query/path/header params in generated Go/TS/Dart clients.
-- [ ] Pagination primitives or hooks.
+### Phase 4 — Form, OpenAPI and client generation (implemented core)
+- [x] Typed multipart request model (`FieldsType`, `BodyField`, `Form[T]`,
+  file constraints) and client form helpers.
+- [x] OpenAPI 3.1 export (`APISpec.OpenAPI`, `SaveOpenAPI`, `pyrin openapi`).
+- [x] Typed query/path/header params in generated Go/TS/Dart clients.
+- [x] Pagination primitives (`PageParams`, `Page`, `NewPage`).
+- [x] `ApiError.IsType` / `isType` helpers for declared errors.
+- [ ] Remaining follow-ups: richer per-endpoint client error unions, body size
+      limits, context-aware Go requests.
 
 ### Phase 5 — Introspection, testing and docs generation
 - [ ] Runtime route metadata and `httptest` helpers.

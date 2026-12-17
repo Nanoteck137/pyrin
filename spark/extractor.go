@@ -206,6 +206,10 @@ func (c *TypeRegistry) GetStructDecls() ([]StructDecl, error) {
 				Name:      name,
 				Type:      ts,
 				OmitEmpty: omitEmpty,
+				Query:     f.Tag.Get("query"),
+				Path:      f.Tag.Get("path"),
+				Header:    f.Tag.Get("header"),
+				Form:      f.Tag.Get("form"),
 			})
 		}
 

@@ -36,6 +36,10 @@ type FieldDecl struct {
 	Name      string
 	Type      TypeSpec
 	OmitEmpty bool
+	Query     string
+	Path      string
+	Header    string
+	Form      string
 }
 
 type StructDecl struct {

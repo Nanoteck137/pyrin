@@ -7,10 +7,10 @@ import (
 )
 
 type EchoQuery struct {
-	Message string   `query:"message"`
-	Limit   int      `query:"limit,default=10"`
-	Include []string `query:"include"`
-	Debug   *bool    `query:"debug"`
+	Message string   `json:"message" query:"message"`
+	Limit   int      `json:"limit" query:"limit,default=10"`
+	Include []string `json:"include" query:"include"`
+	Debug   *bool    `json:"debug" query:"debug"`
 }
 
 func (q *EchoQuery) Transform() {
@@ -25,11 +25,11 @@ func (q EchoQuery) Validate() error {
 }
 
 type EchoParams struct {
-	ID string `path:"id"`
+	ID string `json:"id" path:"id"`
 }
 
 type EchoHeaders struct {
-	RequestID string `header:"X-Request-Id"`
+	RequestID string `json:"requestId" header:"X-Request-Id"`
 }
 
 type EchoBody struct {
@@ -61,6 +61,10 @@ type HealthResponse struct {
 	Status string `json:"status"`
 }
 
+type UploadFields struct {
+	Label string `json:"label" form:"label"`
+}
+
 type UploadBody struct {
 	Title string `json:"title"`
 	Count int    `json:"count"`
@@ -86,5 +90,6 @@ type UploadFile struct {
 type UploadResponse struct {
 	Title string       `json:"title"`
 	Count int          `json:"count"`
+	Label string       `json:"label"`
 	Files []UploadFile `json:"files"`
 }

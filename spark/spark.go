@@ -13,6 +13,10 @@ type StructField struct {
 	Name      string `json:"name"`
 	Type      string `json:"type"`
 	OmitEmpty bool   `json:"omitEmpty"`
+	Query     string `json:"query,omitempty"`
+	Path      string `json:"path,omitempty"`
+	Header    string `json:"header,omitempty"`
+	Form      string `json:"form,omitempty"`
 }
 
 type StructType struct {
@@ -28,22 +32,30 @@ const (
 	EndpointTypeNormal EndpointType = "normal"
 )
 
+type FormFileConstraint struct {
+	MinCount int   `json:"minCount,omitempty"`
+	MaxCount int   `json:"maxCount,omitempty"`
+	MaxSize  int64 `json:"maxSize,omitempty"`
+}
+
 type Endpoint struct {
-	Type     EndpointType `json:"type"`
-	Name     string       `json:"name"`
-	Method   string       `json:"method"`
-	Path     string       `json:"path"`
-	Response string       `json:"response,omitempty"`
-	Body     string       `json:"body,omitempty"`
-	Query    string       `json:"query,omitempty"`
-	Params   string       `json:"params,omitempty"`
-	Headers  string       `json:"headers,omitempty"`
-	Errors   []string     `json:"errors,omitempty"`
-	Tags     []string     `json:"tags,omitempty"`
-	Security []string     `json:"security,omitempty"`
-	Status   int          `json:"status,omitempty"`
-	Raw      string       `json:"raw,omitempty"`
-	// TODO(patrik): Add form constrains
+	Type      EndpointType                  `json:"type"`
+	Name      string                        `json:"name"`
+	Method    string                        `json:"method"`
+	Path      string                        `json:"path"`
+	Response  string                        `json:"response,omitempty"`
+	Body      string                        `json:"body,omitempty"`
+	Fields    string                        `json:"fields,omitempty"`
+	BodyField string                        `json:"bodyField,omitempty"`
+	Files     map[string]FormFileConstraint `json:"files,omitempty"`
+	Query     string                        `json:"query,omitempty"`
+	Params    string                        `json:"params,omitempty"`
+	Headers   string                        `json:"headers,omitempty"`
+	Errors    []string                      `json:"errors,omitempty"`
+	Tags      []string                      `json:"tags,omitempty"`
+	Security  []string                      `json:"security,omitempty"`
+	Status    int                           `json:"status,omitempty"`
+	Raw       string                        `json:"raw,omitempty"`
 }
 
 type APISpecVersion int

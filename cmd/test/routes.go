@@ -102,13 +102,23 @@ func registerRoutes(router pyrin.Router) {
 			ResponseType: UploadResponse{},
 			Status:       http.StatusCreated,
 			Spec: pyrin.FormSpec{
-				BodyType: UploadBody{},
+				BodyType:   UploadBody{},
+				FieldsType: UploadFields{},
 				Files: map[string]pyrin.FormFileSpec{
-					"files": {NumExpected: 1},
+					"files": {
+						NumExpected: 1,
+						MaxCount:    2,
+						MaxSize:     1 << 20,
+					},
 				},
 			},
 			HandlerFunc: func(c pyrin.Context) (any, error) {
 				body, err := pyrin.Body[UploadBody](c)
+				if err != nil {
+					return nil, err
+				}
+
+				fields, err := pyrin.Form[UploadFields](c)
 				if err != nil {
 					return nil, err
 				}
@@ -121,6 +131,7 @@ func registerRoutes(router pyrin.Router) {
 				res := UploadResponse{
 					Title: body.Title,
 					Count: body.Count,
+					Label: fields.Label,
 					Files: make([]UploadFile, 0, len(files)),
 				}
 				for _, file := range files {

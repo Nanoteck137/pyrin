@@ -81,7 +81,7 @@ func Body[T any](c Context) (T, error) {
 	if wrapperContext.formSpec == nil {
 		body = c.Request().Body
 	} else {
-		data := c.Request().FormValue(formBodyKey)
+		data := c.Request().FormValue(wrapperContext.formSpec.bodyField())
 		body = strings.NewReader(data)
 	}
 

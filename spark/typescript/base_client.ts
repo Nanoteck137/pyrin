@@ -24,7 +24,7 @@ export function createUrl(base: string, endpoint: string) {
 
 export type ExtraOptions = {
   headers?: Record<string, string>;
-  query?: Record<string, string>;
+  query?: Record<string, string | string[] | undefined>;
 };
 
 export class BaseApiClient {
@@ -73,7 +73,14 @@ export class BaseApiClient {
 
       if (extra.query) {
         for (const [key, value] of Object.entries(extra.query)) {
-          url.searchParams.set(key, value);
+          if (value === undefined) continue;
+          if (Array.isArray(value)) {
+            for (const item of value) {
+              url.searchParams.append(key, item);
+            }
+          } else {
+            url.searchParams.set(key, value);
+          }
         }
       }
     }
@@ -115,7 +122,14 @@ export class BaseApiClient {
 
       if (extra.query) {
         for (const [key, value] of Object.entries(extra.query)) {
-          url.searchParams.set(key, value);
+          if (value === undefined) continue;
+          if (Array.isArray(value)) {
+            for (const item of value) {
+              url.searchParams.append(key, item);
+            }
+          } else {
+            url.searchParams.set(key, value);
+          }
         }
       }
     }

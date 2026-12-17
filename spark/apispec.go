@@ -118,6 +118,9 @@ func registerRouteTypes(router *Router, registry *TypeRegistry) error {
 			if err := registry.Register(route.Spec.BodyType); err != nil {
 				return err
 			}
+			if err := registry.Register(route.Spec.FieldsType); err != nil {
+				return err
+			}
 			if err := registerBindingTypes(
 				registry,
 				route.QueryType,
@@ -239,6 +242,11 @@ func buildEndpoint(route Route, getTypeName typeNameLookup) (Endpoint, error) {
 			return Endpoint{}, err
 		}
 
+		fieldsType, err := getTypeName(route.Spec.FieldsType)
+		if err != nil {
+			return Endpoint{}, err
+		}
+
 		queryType, err := getTypeName(route.QueryType)
 		if err != nil {
 			return Endpoint{}, err
@@ -254,21 +262,36 @@ func buildEndpoint(route Route, getTypeName typeNameLookup) (Endpoint, error) {
 			return Endpoint{}, err
 		}
 
+		var files map[string]FormFileConstraint
+		if len(route.Spec.Files) > 0 {
+			files = make(map[string]FormFileConstraint, len(route.Spec.Files))
+			for name, spec := range route.Spec.Files {
+				files[name] = FormFileConstraint{
+					MinCount: spec.NumExpected,
+					MaxCount: spec.MaxCount,
+					MaxSize:  spec.MaxSize,
+				}
+			}
+		}
+
 		return Endpoint{
-			Type:     EndpointTypeForm,
-			Name:     route.Name,
-			Method:   route.Method,
-			Path:     route.Path,
-			Response: responseType,
-			Body:     bodyType,
-			Query:    queryType,
-			Params:   paramsType,
-			Headers:  headersType,
-			Errors:   errorTypeStrings(route.ErrorTypes),
-			Tags:     route.Tags,
-			Security: route.Security,
-			Status:   route.Status,
-			Raw:      route.Raw,
+			Type:      EndpointTypeForm,
+			Name:      route.Name,
+			Method:    route.Method,
+			Path:      route.Path,
+			Response:  responseType,
+			Body:      bodyType,
+			Fields:    fieldsType,
+			BodyField: route.Spec.BodyField,
+			Files:     files,
+			Query:     queryType,
+			Params:    paramsType,
+			Headers:   headersType,
+			Errors:    errorTypeStrings(route.ErrorTypes),
+			Tags:      route.Tags,
+			Security:  route.Security,
+			Status:    route.Status,
+			Raw:       route.Raw,
 		}, nil
 	case NormalRoute:
 		return Endpoint{
@@ -317,6 +340,10 @@ func buildStructTypes(resolver *Resolver) ([]StructType, error) {
 				Name:      f.Name,
 				Type:      s,
 				OmitEmpty: f.OmitEmpty,
+				Query:     f.Query,
+				Path:      f.Path,
+				Header:    f.Header,
+				Form:      f.Form,
 			})
 		}
 

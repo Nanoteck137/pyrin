@@ -27,6 +27,13 @@ func generateClients(
 	if err := apiSpec.SaveToFile(specPath); err != nil {
 		return fmt.Errorf("save API spec: %w", err)
 	}
+	if err := apiSpec.SaveOpenAPI(
+		filepath.Join(filepath.Dir(specPath), "openapi.json"),
+		"Pyrin Test API",
+		"1.0.0",
+	); err != nil {
+		return fmt.Errorf("save OpenAPI spec: %w", err)
+	}
 
 	resolver, err := spark.CreateResolverFromAPISpec(&apiSpec)
 	if err != nil {
