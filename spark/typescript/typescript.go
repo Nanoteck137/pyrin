@@ -592,6 +592,59 @@ func (g *TypescriptGenerator) generateFormEndpoint(
 	return nil
 }
 
+func (g *TypescriptGenerator) generateNormalEndpoint(
+	w *spark.CodeWriter,
+	apiSpec *spark.APISpec,
+	e *spark.Endpoint,
+) error {
+	newPath, args := utils.ReplacePathArgs(e.Path, g.mapName, func(name string) string {
+		return "${" + name + "}"
+	})
+
+	name := g.mapName(strcase.ToLowerCamel(e.Name))
+	query := g.mapName(e.Query)
+	headers := g.mapName(e.Headers)
+
+	var params []string
+	for _, arg := range args {
+		params = append(
+			params,
+			fmt.Sprintf("%s: %s", arg, g.pathParamType(apiSpec, e, arg)),
+		)
+	}
+	if query != "" {
+		params = append(params, fmt.Sprintf("query?: api.%s", query))
+	}
+	if headers != "" {
+		params = append(params, fmt.Sprintf("headers?: api.%s", headers))
+	}
+	params = append(params, "options?: ExtraOptions")
+
+	w.IndentWritef("%s(%s) {\n", name, strings.Join(params, ", "))
+	w.Indent()
+
+	hasOptions := g.writeTypedOptions(w, apiSpec, e)
+	optionsArg := "options"
+	if hasOptions {
+		optionsArg = "requestOptions"
+	}
+
+	w.IndentWritef("return this.requestRaw(")
+	if len(args) > 0 {
+		w.Writef("`%s`", newPath)
+	} else {
+		w.Writef("\"%s\"", newPath)
+	}
+	w.Writef(", \"%s\"", e.Method)
+	w.Writef(", %s", optionsArg)
+	w.Writef(")\n")
+
+	w.Unindent()
+	w.IndentWritef("}\n")
+
+	return nil
+}
+
 func (g *TypescriptGenerator) generateUrlForEndpoint(
 	w *spark.CodeWriter,
 	apiSpec *spark.APISpec,
@@ -664,6 +717,9 @@ func (g *TypescriptGenerator) generateClientCode(out io.Writer, apiSpec *spark.A
 	w.IndentWritef("}\n")
 
 	for _, endpoint := range apiSpec.Endpoints {
+		if endpoint.SkipClient {
+			continue
+		}
 		w.IndentWritef("\n")
 
 		switch endpoint.Type {
@@ -674,6 +730,11 @@ func (g *TypescriptGenerator) generateClientCode(out io.Writer, apiSpec *spark.A
 			}
 		case spark.EndpointTypeForm:
 			err := g.generateFormEndpoint(&w, apiSpec, &endpoint)
+			if err != nil {
+				return err
+			}
+		case spark.EndpointTypeNormal:
+			err := g.generateNormalEndpoint(&w, apiSpec, &endpoint)
 			if err != nil {
 				return err
 			}
@@ -708,6 +769,9 @@ func (g *TypescriptGenerator) generateClientCode(out io.Writer, apiSpec *spark.A
 	w.IndentWritef("}\n")
 
 	for _, endpoint := range apiSpec.Endpoints {
+		if endpoint.SkipClient {
+			continue
+		}
 		w.IndentWritef("\n")
 
 		err := g.generateUrlForEndpoint(&w, apiSpec, &endpoint)

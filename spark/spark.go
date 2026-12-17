@@ -39,23 +39,24 @@ type FormFileConstraint struct {
 }
 
 type Endpoint struct {
-	Type      EndpointType                  `json:"type"`
-	Name      string                        `json:"name"`
-	Method    string                        `json:"method"`
-	Path      string                        `json:"path"`
-	Response  string                        `json:"response,omitempty"`
-	Body      string                        `json:"body,omitempty"`
-	Fields    string                        `json:"fields,omitempty"`
-	BodyField string                        `json:"bodyField,omitempty"`
-	Files     map[string]FormFileConstraint `json:"files,omitempty"`
-	Query     string                        `json:"query,omitempty"`
-	Params    string                        `json:"params,omitempty"`
-	Headers   string                        `json:"headers,omitempty"`
-	Errors    []string                      `json:"errors,omitempty"`
-	Tags      []string                      `json:"tags,omitempty"`
-	Security  []string                      `json:"security,omitempty"`
-	Status    int                           `json:"status,omitempty"`
-	Raw       string                        `json:"raw,omitempty"`
+	Type       EndpointType                  `json:"type"`
+	Name       string                        `json:"name"`
+	Method     string                        `json:"method"`
+	Path       string                        `json:"path"`
+	Response   string                        `json:"response,omitempty"`
+	Body       string                        `json:"body,omitempty"`
+	Fields     string                        `json:"fields,omitempty"`
+	BodyField  string                        `json:"bodyField,omitempty"`
+	Files      map[string]FormFileConstraint `json:"files,omitempty"`
+	Query      string                        `json:"query,omitempty"`
+	Params     string                        `json:"params,omitempty"`
+	Headers    string                        `json:"headers,omitempty"`
+	Errors     []string                      `json:"errors,omitempty"`
+	Tags       []string                      `json:"tags,omitempty"`
+	Security   []string                      `json:"security,omitempty"`
+	Status     int                           `json:"status,omitempty"`
+	Raw        string                        `json:"raw,omitempty"`
+	SkipClient bool                          `json:"skipClient,omitempty"`
 }
 
 type APISpecVersion int

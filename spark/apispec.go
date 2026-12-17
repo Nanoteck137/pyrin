@@ -108,6 +108,14 @@ func registerRouteTypes(router *Router, registry *TypeRegistry) error {
 				return err
 			}
 		case NormalRoute:
+			if err := registerBindingTypes(
+				registry,
+				route.QueryType,
+				route.ParamsType,
+				route.HeadersType,
+			); err != nil {
+				return err
+			}
 		default:
 			return fmt.Errorf("unimplemented route type: %T", route)
 		}
@@ -272,15 +280,35 @@ func buildEndpoint(route Route, getTypeName typeNameLookup) (Endpoint, error) {
 			Raw:       route.Raw,
 		}, nil
 	case NormalRoute:
+		queryType, err := getTypeName(route.QueryType)
+		if err != nil {
+			return Endpoint{}, err
+		}
+
+		paramsType, err := getTypeName(route.ParamsType)
+		if err != nil {
+			return Endpoint{}, err
+		}
+
+		headersType, err := getTypeName(route.HeadersType)
+		if err != nil {
+			return Endpoint{}, err
+		}
+
 		return Endpoint{
-			Type:     EndpointTypeNormal,
-			Name:     route.Name,
-			Method:   route.Method,
-			Path:     route.Path,
-			Tags:     route.Tags,
-			Security: route.Security,
-			Status:   route.Status,
-			Raw:      route.Raw,
+			Type:       EndpointTypeNormal,
+			Name:       route.Name,
+			Method:     route.Method,
+			Path:       route.Path,
+			Query:      queryType,
+			Params:     paramsType,
+			Headers:    headersType,
+			Errors:     errorTypeStrings(route.ErrorTypes),
+			Tags:       route.Tags,
+			Security:   route.Security,
+			Status:     route.Status,
+			Raw:        route.Raw,
+			SkipClient: route.SkipClient,
 		}, nil
 	default:
 		panic(fmt.Sprintf("unimplemented route type: %T", route))

@@ -593,6 +593,65 @@ func (g *DartGenerator) generateFormEndpoint(
 	return nil
 }
 
+func (g *DartGenerator) generateNormalEndpoint(
+	w *spark.CodeWriter,
+	apiSpec *spark.APISpec,
+	e *spark.Endpoint,
+) error {
+	newPath, args := utils.ReplacePathArgs(e.Path, g.mapName, func(name string) string {
+		return "$" + name
+	})
+
+	name := g.mapName(strcase.ToLowerCamel(e.Name))
+	query := g.mapName(e.Query)
+	headers := g.mapName(e.Headers)
+
+	w.IndentWritef(
+		"AsyncResultDart<RawResponse, ApiError> %s(",
+		name,
+	)
+	for _, arg := range args {
+		w.Writef(
+			"%s %s, ",
+			g.pathParamType(apiSpec, e, arg),
+			arg,
+		)
+	}
+
+	w.Writef("{")
+	if query != "" {
+		w.Writef("%s? query, ", query)
+	}
+	if headers != "" {
+		w.Writef("%s? headers, ", headers)
+	}
+	w.Writef("RequestOptions? options")
+	w.Writef("}")
+
+	w.Writef(") async {\n")
+	w.Indent()
+
+	hasOptions := g.writeTypedOptions(w, apiSpec, e)
+	optionsArg := "options"
+	if hasOptions {
+		optionsArg = "requestOptions"
+	}
+
+	w.IndentWritef(
+		"final res = await requestRaw(\"%s\", \"%s\"",
+		e.Method,
+		newPath,
+	)
+	w.Writef(", options: %s", optionsArg)
+	w.Writef(");\n")
+	w.IndentWritef("return res;\n")
+
+	w.Unindent()
+	w.IndentWritef("}\n")
+
+	return nil
+}
+
 func (g *DartGenerator) generateUrlForEndpoint(
 	w *spark.CodeWriter,
 	apiSpec *spark.APISpec,
@@ -659,6 +718,9 @@ func (g *DartGenerator) generateClientCode(out io.Writer, apiSpec *spark.APISpec
 	w.IndentWritef("late ClientUrls url;")
 
 	for _, endpoint := range apiSpec.Endpoints {
+		if endpoint.SkipClient {
+			continue
+		}
 		w.IndentWritef("\n")
 
 		switch endpoint.Type {
@@ -669,6 +731,11 @@ func (g *DartGenerator) generateClientCode(out io.Writer, apiSpec *spark.APISpec
 			}
 		case spark.EndpointTypeForm:
 			err := g.generateFormEndpoint(&w, apiSpec, &endpoint)
+			if err != nil {
+				return err
+			}
+		case spark.EndpointTypeNormal:
+			err := g.generateNormalEndpoint(&w, apiSpec, &endpoint)
 			if err != nil {
 				return err
 			}
@@ -689,6 +756,9 @@ func (g *DartGenerator) generateClientCode(out io.Writer, apiSpec *spark.APISpec
 	w.IndentWritef("String baseUrl;\n")
 
 	for _, endpoint := range apiSpec.Endpoints {
+		if endpoint.SkipClient {
+			continue
+		}
 		w.IndentWritef("\n")
 
 		err := g.generateUrlForEndpoint(&w, apiSpec, &endpoint)

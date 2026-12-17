@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 
@@ -95,6 +96,54 @@ func registerRoutes(router pyrin.Router) {
 				}, nil
 			},
 		),
+		pyrin.NormalHandler{
+			Name:        "RawEcho",
+			Method:      http.MethodGet,
+			Path:        "/raw/:id",
+			ParamsType:  EchoParams{},
+			QueryType:   EchoQuery{},
+			HeadersType: EchoHeaders{},
+			Raw:         "text/plain",
+			Errors:      []pyrin.ErrorType{errEchoNotFound},
+			HandlerFunc: func(c pyrin.Context) error {
+				params, err := pyrin.Params[EchoParams](c)
+				if err != nil {
+					return err
+				}
+				query, err := pyrin.Query[EchoQuery](c)
+				if err != nil {
+					return err
+				}
+				headers, err := pyrin.Headers[EchoHeaders](c)
+				if err != nil {
+					return err
+				}
+				if params.ID == "missing" {
+					return pyrin.NotFound(errEchoNotFound, "raw item not found")
+				}
+				c.Response().Header().Set("Content-Type", "text/plain")
+				_, err = fmt.Fprintf(
+					c.Response(),
+					"raw id=%s message=%s requestId=%s\n",
+					params.ID,
+					query.Message,
+					headers.RequestID,
+				)
+				return err
+			},
+		},
+		pyrin.NormalHandler{
+			Name:       "InternalOnly",
+			Method:     http.MethodGet,
+			Path:       "/internal",
+			Status:     http.StatusNoContent,
+			Raw:        "text/plain",
+			SkipClient: true,
+			HandlerFunc: func(c pyrin.Context) error {
+				c.Response().WriteHeader(http.StatusNoContent)
+				return nil
+			},
+		},
 		pyrin.FormApiHandler{
 			Name:         "Upload",
 			Method:       http.MethodPost,

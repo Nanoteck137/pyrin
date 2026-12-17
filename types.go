@@ -93,10 +93,15 @@ type NormalHandler struct {
 	Name        string
 	Method      string
 	Path        string
+	QueryType   any
+	ParamsType  any
+	HeadersType any
 	Tags        []string
 	Security    []string
 	Status      int
 	Raw         string
+	SkipClient  bool
+	Errors      []ErrorType
 	Middlewares []MiddlewareFunc
 	HandlerFunc NormalHandlerFunc
 }

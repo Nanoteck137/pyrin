@@ -197,6 +197,80 @@ func RequestFormRaw[D any](
 	return &res.Data, nil
 }
 
+type RawResponse struct {
+	StatusCode  int
+	Headers     http.Header
+	ContentType string
+	Body        io.ReadCloser
+}
+
+func (r *RawResponse) Close() error {
+	if r == nil || r.Body == nil {
+		return nil
+	}
+	return r.Body.Close()
+}
+
+func (r *RawResponse) Bytes() ([]byte, error) {
+	if r == nil || r.Body == nil {
+		return nil, nil
+	}
+	defer r.Close()
+	return io.ReadAll(r.Body)
+}
+
+func (r *RawResponse) Text() (string, error) {
+	data, err := r.Bytes()
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+// RequestRaw sends a request and returns a streaming raw response. Non-2xx
+// responses attempt to decode the standard pyrin JSON error envelope.
+func RequestRaw(data RequestData) (*RawResponse, error) {
+	req, err := http.NewRequest(data.Method, data.Url, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	newHeaders := data.ClientHeaders.Clone()
+	for key, values := range data.Headers {
+		newHeaders[key] = values
+	}
+	req.Header = newHeaders
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		defer resp.Body.Close()
+		if strings.Contains(
+			resp.Header.Get("Content-Type"),
+			"application/json",
+		) {
+			var res ApiResponse[any, any]
+			if err := json.NewDecoder(resp.Body).Decode(&res); err == nil &&
+				!res.Success && res.Error != nil {
+				return nil, res.Error
+			}
+		}
+		return nil, fmt.Errorf(
+			"unexpected response status: %d", resp.StatusCode,
+		)
+	}
+
+	return &RawResponse{
+		StatusCode:  resp.StatusCode,
+		Headers:     resp.Header,
+		ContentType: resp.Header.Get("Content-Type"),
+		Body:        resp.Body,
+	}, nil
+}
+
 type FilePart struct {
 	Filename string
 	Reader   io.Reader

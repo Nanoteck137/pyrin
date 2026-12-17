@@ -310,11 +310,18 @@ Implemented:
   typed multipart helper (`CreateMultipartBody`/`FilePart`), `ApiError.IsType`.
 - Dart: typed query/header/path params, typed form-data helper using Dio
   `FormData`/`MultipartFile`, `ApiError.isType`.
+- Normal/raw handlers: generated client methods accept typed path/query/header
+  params and return raw streaming responses:
+  - Go: `*RawResponse` via `RequestRaw` (streaming body, headers/content type,
+    standard JSON error envelope decoding on non-2xx)
+  - TypeScript: native `Response` via `requestRaw`
+  - Dart: `RawResponse` via `requestRaw` using Dio `ResponseType.stream`
+  - `NormalHandler.SkipClient` omits handlers from generated methods/URLs
 - `APISpec.OpenAPI`/`SaveOpenAPI` and `pyrin openapi` command; `cmd/test`
-  writes `openapi.json` alongside `pyrin.json`.
+  writes `openapi.json` and `API_ENDPOINTS.md` alongside `pyrin.json`.
 
 Still planned: context-aware Go requests, per-endpoint typed error unions and
-raw/stream convenience methods in typed clients.
+SSE event-stream helpers in typed clients (#22).
 
 ## Phased implementation plan
 
@@ -362,8 +369,12 @@ query/path/header/body/form binding and client generation (`-generate`,
       validation tests.
 - [x] Generated endpoint inventory (`MarkdownInventory`, `pyrin docs`) and
       OpenAPI output.
+- [x] Normal/raw handler metadata (`QueryType`/`ParamsType`/`HeadersType`,
+      `Raw`, `Status`, `Errors`, `SkipClient`) and raw/streaming client codegen
+      (`#27`).
 - [ ] Remaining: request-scoped context helpers, CI staleness check,
-      documentation site/HTML rendering of OpenAPI.
+      documentation site/HTML rendering of OpenAPI, SSE client event helpers
+      (`#22`).
 
 ## Compatibility
 

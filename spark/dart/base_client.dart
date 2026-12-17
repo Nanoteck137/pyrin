@@ -15,6 +15,20 @@ class ApiError {
   bool isType(String errorType) => type == errorType;
 }
 
+class RawResponse {
+  const RawResponse({
+    required this.statusCode,
+    required this.headers,
+    this.contentType,
+    this.body,
+  });
+
+  final int statusCode;
+  final Map<String, List<String>> headers;
+  final String? contentType;
+  final ResponseBody? body;
+}
+
 class NoBody {}
 
 class RequestOptions {
@@ -82,6 +96,73 @@ class BaseApiClient {
     }
 
     return Success(data["data"]);
+  }
+
+  AsyncResultDart<RawResponse, ApiError> requestRaw(
+    String method,
+    String path, {
+    RequestOptions? options,
+  }) async {
+    final headers = <String, dynamic>{...this.headers};
+
+    if (options?.headers != null) {
+      headers.addAll(options!.headers!);
+    }
+
+    final res = await _dio.request<ResponseBody>(
+      path,
+      options: Options(
+        method: method,
+        headers: headers,
+        responseType: ResponseType.stream,
+      ),
+      queryParameters: options?.query,
+    );
+
+    final statusCode = res.statusCode ?? 0;
+
+    if (statusCode < 200 || statusCode >= 300) {
+      final body = res.data;
+      if (body != null) {
+        try {
+          final bytes = await body.stream.fold<List<int>>(
+            <int>[],
+            (buffer, chunk) => buffer..addAll(chunk),
+          );
+          final decoded =
+              jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+          if (decoded["success"] == false &&
+              decoded["error"] is Map<String, dynamic>) {
+            final error = decoded["error"] as Map<String, dynamic>;
+            return Failure(
+              ApiError(
+                error["type"] as String,
+                error["code"] as int,
+                error["message"] as String,
+              ),
+            );
+          }
+        } catch (_) {
+          // Fall through to generic status error.
+        }
+      }
+      return Failure(
+        ApiError(
+          "HTTP_ERROR",
+          statusCode,
+          "unexpected response status: $statusCode",
+        ),
+      );
+    }
+
+    return Success(
+      RawResponse(
+        statusCode: statusCode,
+        headers: res.headers.map,
+        contentType: res.headers.value("content-type"),
+        body: res.data,
+      ),
+    );
   }
 
   AsyncResultDart<Map<String, dynamic>, ApiError> requestForm(

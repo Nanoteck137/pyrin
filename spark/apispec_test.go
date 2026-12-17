@@ -209,3 +209,53 @@ func TestCreateAPISpecGroupMetadataAndHelpers(t *testing.T) {
 		t.Fatalf("AdminThing errors = %#v", adminThing.Errors)
 	}
 }
+
+func TestCreateAPISpecNormalHandlerMetadata(t *testing.T) {
+	router := &Router{}
+	group := router.Group("/api")
+	group.Register(pyrin.NormalHandler{
+		Name:        "RawThing",
+		Method:      http.MethodGet,
+		Path:        "/raw/:id",
+		QueryType:   specTestQuery{},
+		ParamsType:  specTestParams{},
+		HeadersType: specTestHeaders{},
+		Raw:         "text/plain",
+		Status:      http.StatusPartialContent,
+		Errors:      []pyrin.ErrorType{"RAW_ERROR"},
+		HandlerFunc: func(c pyrin.Context) error {
+			return nil
+		},
+	})
+	group.Register(pyrin.NormalHandler{
+		Name:       "HiddenRaw",
+		Method:     http.MethodGet,
+		Path:       "/hidden",
+		SkipClient: true,
+		HandlerFunc: func(c pyrin.Context) error {
+			return nil
+		},
+	})
+
+	spec, err := CreateAPISpec(router, NameFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := make(map[string]Endpoint, len(spec.Endpoints))
+	for _, ep := range spec.Endpoints {
+		byName[ep.Name] = ep
+	}
+
+	raw := byName["RawThing"]
+	if raw.Query != "specTestQuery" ||
+		raw.Params != "specTestParams" ||
+		raw.Headers != "specTestHeaders" ||
+		raw.Raw != "text/plain" ||
+		raw.Status != http.StatusPartialContent ||
+		strings.Join(raw.Errors, ",") != "RAW_ERROR" {
+		t.Fatalf("raw endpoint = %#v", raw)
+	}
+	if !byName["HiddenRaw"].SkipClient {
+		t.Fatal("HiddenRaw SkipClient = false, want true")
+	}
+}

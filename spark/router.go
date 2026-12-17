@@ -64,13 +64,18 @@ type FormApiRoute struct {
 func (r FormApiRoute) routeType() {}
 
 type NormalRoute struct {
-	Name     string
-	Path     string
-	Method   string
-	Tags     []string
-	Security []string
-	Status   int
-	Raw      string
+	Name        string
+	Path        string
+	Method      string
+	QueryType   any
+	ParamsType  any
+	HeadersType any
+	ErrorTypes  []pyrin.ErrorType
+	Tags        []string
+	Security    []string
+	Status      int
+	Raw         string
+	SkipClient  bool
 }
 
 func (r NormalRoute) routeType() {}
@@ -153,13 +158,18 @@ func (r *RouteGroup) Register(handlers ...pyrin.Handler) {
 			})
 		case pyrin.NormalHandler:
 			r.Router.AddRoute(NormalRoute{
-				Name:     h.Name,
-				Path:     joinPaths(r.Prefix, h.Path),
-				Method:   h.Method,
-				Tags:     mergeStrings(r.Metadata.Tags, h.Tags),
-				Security: mergeStrings(r.Metadata.Security, h.Security),
-				Status:   h.Status,
-				Raw:      h.Raw,
+				Name:        h.Name,
+				Path:        joinPaths(r.Prefix, h.Path),
+				Method:      h.Method,
+				QueryType:   h.QueryType,
+				ParamsType:  h.ParamsType,
+				HeadersType: h.HeadersType,
+				ErrorTypes:  h.Errors,
+				Tags:        mergeStrings(r.Metadata.Tags, h.Tags),
+				Security:    mergeStrings(r.Metadata.Security, h.Security),
+				Status:      h.Status,
+				Raw:         h.Raw,
+				SkipClient:  h.SkipClient,
 			})
 		}
 	}

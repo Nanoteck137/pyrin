@@ -99,6 +99,41 @@ export class BaseApiClient {
     return parsedData;
   }
 
+  async requestRaw(
+    endpoint: string,
+    method: string,
+    extra?: ExtraOptions,
+  ): Promise<Response> {
+    const url = createUrl(this.baseUrl, endpoint);
+    const headers = this.getInitialHeaders();
+
+    if (extra) {
+      if (extra.headers) {
+        for (const [key, value] of Object.entries(extra.headers)) {
+          headers[key] = value;
+        }
+      }
+
+      if (extra.query) {
+        for (const [key, value] of Object.entries(extra.query)) {
+          if (value === undefined) continue;
+          if (Array.isArray(value)) {
+            for (const item of value) {
+              url.searchParams.append(key, item);
+            }
+          } else {
+            url.searchParams.set(key, value);
+          }
+        }
+      }
+    }
+
+    return fetch(url, {
+      method,
+      headers,
+    });
+  }
+
   async requestForm<
     DataSchema extends z.ZodType,
     ErrorExtraSchema extends z.ZodType,
