@@ -18,7 +18,7 @@ and a `HandlerFunc`. Everything else is manual:
   (`c.Param`, `URL.Query().Get`, `strconv`/`strconv.Parse...`).
 - Query params, path param types, headers, form constraints, auth/security
   requirements, response status codes and per-route errors are missing from
-  `spark.ServerDef`.
+  `spark.APISpec`.
 - `ApiHandler.Errors` exists but is not emitted into the generated spec.
 - `ApiHandler` always responds with `200` plus the JSON success envelope. Custom
   statuses, headers, raw responses, streams and SSE require `NormalHandler`,
@@ -108,7 +108,7 @@ root.Register(pyrin.ApiHandler{
 
 ## 2. Spec and OpenAPI fidelity
 
-Enrich `spark.Endpoint` and `spark.ServerDef` with optional metadata:
+Enrich `spark.Endpoint` and `spark.APISpec` with optional metadata:
 
 ```go
 type Endpoint struct {
@@ -131,11 +131,11 @@ type Endpoint struct {
 }
 ```
 
-`CreateServerDef` registers `QueryType`/`ParamsType`/`HeadersType` structs into
+`CreateAPISpec` registers `QueryType`/`ParamsType`/`HeadersType` structs into
 `structures` just like `BodyType`, resolves their names, and includes declared
 `Errors`. Later, add:
 
-- OpenAPI 3.1 export generated from `ServerDef` (canonical contract used by
+- OpenAPI 3.1 export generated from `APISpec` (canonical contract used by
   docs and client generators).
 - Optional `Description`, `Deprecated`, form fields/files, and error code
   mapping.
@@ -152,7 +152,7 @@ Add to `pyrin.Group` / route helpers:
   metadata consumed by generators)
 - group-level middleware/security middleware helpers
 - registration helpers (`Get`, `Post`, `Patch`, `Put`, `Delete`)
-- validation in `CreateServerDef`:
+- validation in `CreateAPISpec`:
   - duplicate handler names
   - duplicate normalized method+path
   - empty required metadata (when desired)
@@ -264,7 +264,7 @@ Once the spec carries the extra metadata:
 - Go: context-aware requests, typed query param structs/helpers, typed errors,
   stream/raw response helpers.
 - Dart: parity for query/path/form metadata.
-- Ensure generators either consume the OpenAPI output or `ServerDef` with the
+- Ensure generators either consume the OpenAPI output or `APISpec` with the
   enriched fields (keep `misc/pyrin.json` compatible for existing consumers).
 
 ## Phased implementation plan
@@ -273,9 +273,9 @@ Once the spec carries the extra metadata:
 - [ ] Add `Query`, `Params`, `Headers` binding helpers with reflection/tag
       parsing, defaults, slices/pointers, `Transform`/`Validate`.
 - [ ] Add `QueryType`, `ParamsType`, `HeadersType` fields to handlers/routes.
-- [ ] Emit query/params/headers/errors metadata in `ServerDef`/`Endpoint`.
+- [ ] Emit query/params/headers/errors metadata in `APISpec`/`Endpoint`.
 - [ ] Wrap JSON decode errors into structured validation errors.
-- [ ] Validate duplicate endpoint names in `CreateServerDef`.
+- [ ] Validate duplicate endpoint names in `CreateAPISpec`.
 - [ ] Add unit tests for binding, metadata extraction, error mapping.
 
 ### Phase 2 — Groups, security metadata, response helper

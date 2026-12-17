@@ -14,24 +14,24 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func readServerDef(p string) (*spark.ServerDef, *spark.Resolver, error) {
+func readAPISpec(p string) (*spark.APISpec, *spark.Resolver, error) {
 	d, err := os.ReadFile(p)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to read file: %w", err)
 	}
 
-	var serverDef spark.ServerDef
-	err = json.Unmarshal(d, &serverDef)
+	var apiSpec spark.APISpec
+	err = json.Unmarshal(d, &apiSpec)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to unmarshal server def: %w", err)
 	}
 
-	resolver, err := spark.CreateResolverFromServerDef(&serverDef)
+	resolver, err := spark.CreateResolverFromAPISpec(&apiSpec)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to create resolver: %w", err)
 	}
 
-	return &serverDef, resolver, nil
+	return &apiSpec, resolver, nil
 }
 
 func parseMapping(a []string) map[string]string {
@@ -65,7 +65,7 @@ var genTsCmd = &cobra.Command{
 		mappings, _ := cmd.Flags().GetStringArray("map")
 		nameMapping := parseMapping(mappings)
 
-		serverDef, resolver, err := readServerDef(input)
+		apiSpec, resolver, err := readAPISpec(input)
 		if err != nil {
 			log.Fatalf("failed to retrieve server def: %v", err)
 		}
@@ -74,7 +74,7 @@ var genTsCmd = &cobra.Command{
 			NameMapping: nameMapping,
 		}
 
-		err = gen.Generate(serverDef, resolver, output)
+		err = gen.Generate(apiSpec, resolver, output)
 		if err != nil {
 			log.Fatalf("failed to generate typescript: %v", err)
 		}
@@ -92,7 +92,7 @@ var genGoCmd = &cobra.Command{
 		mappings, _ := cmd.Flags().GetStringArray("map")
 		nameMapping := parseMapping(mappings)
 
-		serverDef, resolver, err := readServerDef(input)
+		apiSpec, resolver, err := readAPISpec(input)
 		if err != nil {
 			log.Fatalf("failed to retrieve server def: %v", err)
 		}
@@ -101,7 +101,7 @@ var genGoCmd = &cobra.Command{
 			NameMapping: nameMapping,
 		}
 
-		err = gen.Generate(serverDef, resolver, output)
+		err = gen.Generate(apiSpec, resolver, output)
 		if err != nil {
 			log.Fatalf("failed to generate golang: %v", err)
 		}
@@ -119,7 +119,7 @@ var genDartCmd = &cobra.Command{
 		mappings, _ := cmd.Flags().GetStringArray("map")
 		nameMapping := parseMapping(mappings)
 
-		serverDef, resolver, err := readServerDef(input)
+		apiSpec, resolver, err := readAPISpec(input)
 		if err != nil {
 			log.Fatalf("failed to retrieve server def: %v", err)
 		}
@@ -128,7 +128,7 @@ var genDartCmd = &cobra.Command{
 			NameMapping: nameMapping,
 		}
 
-		err = gen.Generate(serverDef, resolver, output)
+		err = gen.Generate(apiSpec, resolver, output)
 		if err != nil {
 			log.Fatalf("failed to generate dart: %v", err)
 		}

@@ -9,27 +9,27 @@ import (
 	"strings"
 )
 
-type StructRegistry struct {
+type TypeRegistry struct {
 	types map[string]reflect.Type
 
 	nameUsed map[string]int
 	names    map[reflect.Type]string
 }
 
-func NewStructRegistry() *StructRegistry {
-	return &StructRegistry{
+func NewTypeRegistry() *TypeRegistry {
+	return &TypeRegistry{
 		types:    map[string]reflect.Type{},
 		nameUsed: map[string]int{},
 		names:    map[reflect.Type]string{},
 	}
 }
 
-func (c *StructRegistry) isTypeRegistered(t reflect.Type) bool {
+func (c *TypeRegistry) isTypeRegistered(t reflect.Type) bool {
 	_, exists := c.names[t]
 	return exists
 }
 
-func (c *StructRegistry) registerType(t reflect.Type) {
+func (c *TypeRegistry) registerType(t reflect.Type) {
 	name := t.Name()
 
 	used, exists := c.nameUsed[name]
@@ -48,7 +48,7 @@ func (c *StructRegistry) registerType(t reflect.Type) {
 	c.types[name] = t
 }
 
-func (c *StructRegistry) TranslateName(t reflect.Type) (string, error) {
+func (c *TypeRegistry) TranslateName(t reflect.Type) (string, error) {
 	n, exists := c.names[t]
 	if !exists {
 		return "", fmt.Errorf("name not registered")
@@ -57,7 +57,7 @@ func (c *StructRegistry) TranslateName(t reflect.Type) (string, error) {
 	return n, nil
 }
 
-func (c *StructRegistry) checkType(t reflect.Type) error {
+func (c *TypeRegistry) checkType(t reflect.Type) error {
 	switch t.Kind() {
 	case reflect.Struct:
 		return c.check(t)
@@ -68,7 +68,7 @@ func (c *StructRegistry) checkType(t reflect.Type) error {
 	return nil
 }
 
-func (c *StructRegistry) check(t reflect.Type) error {
+func (c *TypeRegistry) check(t reflect.Type) error {
 	if t.Kind() != reflect.Struct {
 		return errors.New("Type needs to be struct")
 	}
@@ -95,7 +95,7 @@ func (c *StructRegistry) check(t reflect.Type) error {
 	return nil
 }
 
-func (c *StructRegistry) Register(value any) error {
+func (c *TypeRegistry) Register(value any) error {
 	if value == nil {
 		return nil
 	}
@@ -105,16 +105,16 @@ func (c *StructRegistry) Register(value any) error {
 	return c.check(t)
 }
 
-func (c *StructRegistry) getType(t reflect.Type) Typespec {
+func (c *TypeRegistry) getType(t reflect.Type) TypeSpec {
 	switch t.Kind() {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return &IdentTypespec{Ident: "int"}
+		return &IdentTypeSpec{Ident: "int"}
 	case reflect.Bool:
-		return &IdentTypespec{Ident: "bool"}
+		return &IdentTypeSpec{Ident: "bool"}
 	case reflect.String:
-		return &IdentTypespec{Ident: "string"}
+		return &IdentTypeSpec{Ident: "string"}
 	case reflect.Float32, reflect.Float64:
-		return &IdentTypespec{Ident: "float"}
+		return &IdentTypeSpec{Ident: "float"}
 	case reflect.Struct:
 		name, err := c.TranslateName(t)
 		if err != nil {
@@ -122,21 +122,21 @@ func (c *StructRegistry) getType(t reflect.Type) Typespec {
 			log.Fatal(err)
 		}
 
-		return &IdentTypespec{Ident: name}
+		return &IdentTypeSpec{Ident: name}
 	case reflect.Slice:
 		el := c.getType(t.Elem())
-		return &ArrayTypespec{
+		return &ArrayTypeSpec{
 			Element: el,
 		}
 	case reflect.Pointer:
 		base := c.getType(t.Elem())
-		return &PtrTypespec{
+		return &PtrTypeSpec{
 			Base: base,
 		}
 	case reflect.Map:
 		key := c.getType(t.Key())
 		value := c.getType(t.Elem())
-		return &MapTypespec{
+		return &MapTypeSpec{
 			Key:   key,
 			Value: value,
 		}
@@ -148,7 +148,7 @@ func (c *StructRegistry) getType(t reflect.Type) Typespec {
 	return nil
 }
 
-func (c *StructRegistry) GetStructDecls() ([]StructDecl, error) {
+func (c *TypeRegistry) GetStructDecls() ([]StructDecl, error) {
 	var res []StructDecl
 
 	for k, t := range c.types {

@@ -25,7 +25,7 @@ type TypescriptGenerator struct {
 	NameMapping map[string]string
 }
 
-func (g *TypescriptGenerator) Generate(serverDef *spark.ServerDef, resolver *spark.Resolver, outputDir string) error {
+func (g *TypescriptGenerator) Generate(apiSpec *spark.APISpec, resolver *spark.Resolver, outputDir string) error {
 	buf := &bytes.Buffer{}
 	err := g.generateTypeDefinitionCode(buf, resolver)
 	if err != nil {
@@ -39,7 +39,7 @@ func (g *TypescriptGenerator) Generate(serverDef *spark.ServerDef, resolver *spa
 	}
 
 	buf = &bytes.Buffer{}
-	err = g.generateClientCode(buf, serverDef)
+	err = g.generateClientCode(buf, apiSpec)
 	if err != nil {
 		return err
 	}
@@ -325,7 +325,7 @@ func (g *TypescriptGenerator) generateUrlForEndpoint(w *spark.CodeWriter, e *spa
 	return nil
 }
 
-func (g *TypescriptGenerator) generateClientCode(out io.Writer, serverDef *spark.ServerDef) error {
+func (g *TypescriptGenerator) generateClientCode(out io.Writer, apiSpec *spark.APISpec) error {
 	w := spark.NewCodeWriter(out, indent)
 
 	w.Writef("import { z } from \"zod\";\n")
@@ -350,7 +350,7 @@ func (g *TypescriptGenerator) generateClientCode(out io.Writer, serverDef *spark
 
 	w.IndentWritef("}\n")
 
-	for _, endpoint := range serverDef.Endpoints {
+	for _, endpoint := range apiSpec.Endpoints {
 		w.IndentWritef("\n")
 
 		switch endpoint.Type {
@@ -394,7 +394,7 @@ func (g *TypescriptGenerator) generateClientCode(out io.Writer, serverDef *spark
 
 	w.IndentWritef("}\n")
 
-	for _, endpoint := range serverDef.Endpoints {
+	for _, endpoint := range apiSpec.Endpoints {
 		w.IndentWritef("\n")
 
 		err := g.generateUrlForEndpoint(&w, &endpoint)

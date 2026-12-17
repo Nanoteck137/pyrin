@@ -195,21 +195,21 @@ func main() {
 
 		fieldNameFilter := spark.NameFilter{}
 
-		serverDef, err := spark.CreateServerDef(&router, fieldNameFilter)
+		apiSpec, err := spark.CreateAPISpec(&router, fieldNameFilter)
 		if err != nil {
 			slog.Error("failed", "err", err)
 			return
 		}
 
-		pretty.Println(serverDef)
+		pretty.Println(apiSpec)
 
-		err = serverDef.SaveToFile("./work/pyrin.json")
+		err = apiSpec.SaveToFile("./work/pyrin.json")
 		if err != nil {
 			slog.Error("failed", "err", err)
 			return
 		}
 
-		resolver, err := spark.CreateResolverFromServerDef(&serverDef)
+		resolver, err := spark.CreateResolverFromAPISpec(&apiSpec)
 		if err != nil {
 			slog.Error("failed", "err", err)
 			return
@@ -222,7 +222,7 @@ func main() {
 				},
 			}
 
-			err = gen.Generate(&serverDef, resolver, "../pyrin-test-projects/typescript/api")
+			err = gen.Generate(&apiSpec, resolver, "../pyrin-test-projects/typescript/api")
 			if err != nil {
 				slog.Error("failed typescript", "err", err)
 				return
@@ -236,7 +236,7 @@ func main() {
 				},
 			}
 
-			err = gen.Generate(&serverDef, resolver, "../pyrin-test-projects/golang/api")
+			err = gen.Generate(&apiSpec, resolver, "../pyrin-test-projects/golang/api")
 			if err != nil {
 				slog.Error("failed golang", "err", err)
 				return
@@ -250,7 +250,7 @@ func main() {
 				},
 			}
 
-			err = gen.Generate(&serverDef, resolver, "../pyrin-test-projects/dart/lib/api")
+			err = gen.Generate(&apiSpec, resolver, "../pyrin-test-projects/dart/lib/api")
 			if err != nil {
 				slog.Error("failed dart", "err", err)
 				return

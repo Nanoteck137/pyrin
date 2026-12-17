@@ -12,7 +12,7 @@ var printCmd = &cobra.Command{
 	Run: func(cmd *cobra.Command, args []string) {
 		input := args[0]
 
-		_, resolver, err := readServerDef(input)
+		_, resolver, err := readAPISpec(input)
 		if err != nil {
 			log.Fatalf("failed to retrieve server def: %v", err)
 		}

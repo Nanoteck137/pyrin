@@ -6,18 +6,18 @@ import (
 )
 
 type Generator interface {
-	Generate(serverDef *ServerDef, resolver *Resolver, outputDir string) error
+	Generate(apiSpec *APISpec, resolver *Resolver, outputDir string) error
 }
 
-type StructFieldDef struct {
+type StructField struct {
 	Name      string `json:"name"`
 	Type      string `json:"type"`
 	OmitEmpty bool   `json:"omitEmpty"`
 }
 
-type StructDef struct {
-	Name   string           `json:"name"`
-	Fields []StructFieldDef `json:"fields"`
+type StructType struct {
+	Name   string        `json:"name"`
+	Fields []StructField `json:"fields"`
 }
 
 type EndpointType string
@@ -38,20 +38,20 @@ type Endpoint struct {
 	// TODO(patrik): Add form constrains
 }
 
-type ServerDefVersion int
+type APISpecVersion int
 
 const (
-	ServerDefVersion1 ServerDefVersion = 1
+	APISpecVersion1 APISpecVersion = 1
 )
 
-type ServerDef struct {
-	Version ServerDefVersion `json:"version"`
+type APISpec struct {
+	Version APISpecVersion `json:"version"`
 
-	Structures []StructDef `json:"structures"`
-	Endpoints  []Endpoint  `json:"endpoints"`
+	Structures []StructType `json:"structures"`
+	Endpoints  []Endpoint   `json:"endpoints"`
 }
 
-func (s *ServerDef) SaveToFile(p string) error {
+func (s *APISpec) SaveToFile(p string) error {
 	d, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err

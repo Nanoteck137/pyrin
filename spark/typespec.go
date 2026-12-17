@@ -6,35 +6,35 @@ import (
 	goparser "go/parser"
 )
 
-type Typespec interface {
-	typespecType()
+type TypeSpec interface {
+	typeSpecType()
 }
 
-type IdentTypespec struct {
+type IdentTypeSpec struct {
 	Ident string
 }
 
-type ArrayTypespec struct {
-	Element Typespec
+type ArrayTypeSpec struct {
+	Element TypeSpec
 }
 
-type PtrTypespec struct {
-	Base Typespec
+type PtrTypeSpec struct {
+	Base TypeSpec
 }
 
-type MapTypespec struct {
-	Key   Typespec
-	Value Typespec
+type MapTypeSpec struct {
+	Key   TypeSpec
+	Value TypeSpec
 }
 
-func (ty *IdentTypespec) typespecType() {}
-func (ty *ArrayTypespec) typespecType() {}
-func (ty *PtrTypespec) typespecType()   {}
-func (ty *MapTypespec) typespecType()   {}
+func (ty *IdentTypeSpec) typeSpecType() {}
+func (ty *ArrayTypeSpec) typeSpecType() {}
+func (ty *PtrTypeSpec) typeSpecType()   {}
+func (ty *MapTypeSpec) typeSpecType()   {}
 
 type FieldDecl struct {
 	Name      string
-	Type      Typespec
+	Type      TypeSpec
 	OmitEmpty bool
 }
 
@@ -44,42 +44,42 @@ type StructDecl struct {
 	Fields []*FieldDecl
 }
 
-func parseTypespecBase(ty goast.Expr) Typespec {
+func parseTypeSpecBase(ty goast.Expr) TypeSpec {
 	switch ty := ty.(type) {
 	case *goast.Ident:
-		return &IdentTypespec{
+		return &IdentTypeSpec{
 			Ident: ty.Name,
 		}
 	case *goast.StarExpr:
-		base := parseTypespecBase(ty.X)
-		return &PtrTypespec{
+		base := parseTypeSpecBase(ty.X)
+		return &PtrTypeSpec{
 			Base: base,
 		}
 	case *goast.ArrayType:
-		element := parseTypespecBase(ty.Elt)
-		return &ArrayTypespec{
+		element := parseTypeSpecBase(ty.Elt)
+		return &ArrayTypeSpec{
 			Element: element,
 		}
 	case *goast.MapType:
-		key := parseTypespecBase(ty.Key)
-		value := parseTypespecBase(ty.Value)
+		key := parseTypeSpecBase(ty.Key)
+		value := parseTypeSpecBase(ty.Value)
 
-		return &MapTypespec{
+		return &MapTypeSpec{
 			Key:   key,
 			Value: value,
 		}
 	default:
-		panic(fmt.Sprintf("parseTypespecBase: unknown type: %T", ty))
+		panic(fmt.Sprintf("parseTypeSpecBase: unknown type: %T", ty))
 	}
 }
 
-func ParseTypespec(s string) (Typespec, error) {
+func ParseTypeSpec(s string) (TypeSpec, error) {
 	e, err := goparser.ParseExpr(s)
 	if err != nil {
 		return nil, err
 	}
 
-	return parseTypespecBase(e), nil
+	return parseTypeSpecBase(e), nil
 }
 
 func fieldTypeToString(ty FieldType) (string, error) {

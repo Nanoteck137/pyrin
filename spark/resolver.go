@@ -79,9 +79,9 @@ var floatType = &FieldTypeFloat{}
 var stringType = &FieldTypeString{}
 var boolType = &FieldTypeBoolean{}
 
-func (resolver *Resolver) resolveTypespecBase(typespec Typespec, isFromPointer bool) (FieldType, error) {
-	switch t := typespec.(type) {
-	case *IdentTypespec:
+func (resolver *Resolver) resolveTypeSpecBase(typeSpec TypeSpec, isFromPointer bool) (FieldType, error) {
+	switch t := typeSpec.(type) {
+	case *IdentTypeSpec:
 		switch t.Ident {
 		case "int":
 			return intType, nil
@@ -101,8 +101,8 @@ func (resolver *Resolver) resolveTypespecBase(typespec Typespec, isFromPointer b
 				Name: t.Ident,
 			}, nil
 		}
-	case *ArrayTypespec:
-		elementTy, err := resolver.resolveTypespecBase(t.Element, false)
+	case *ArrayTypeSpec:
+		elementTy, err := resolver.resolveTypeSpecBase(t.Element, false)
 		if err != nil {
 			return nil, err
 		}
@@ -110,12 +110,12 @@ func (resolver *Resolver) resolveTypespecBase(typespec Typespec, isFromPointer b
 		return &FieldTypeArray{
 			ElementType: elementTy,
 		}, nil
-	case *PtrTypespec:
+	case *PtrTypeSpec:
 		if isFromPointer {
 			return nil, errors.New("single pointer is only allowed")
 		}
 
-		baseTy, err := resolver.resolveTypespecBase(t.Base, true)
+		baseTy, err := resolver.resolveTypeSpecBase(t.Base, true)
 		if err != nil {
 			return nil, err
 		}
@@ -123,13 +123,13 @@ func (resolver *Resolver) resolveTypespecBase(typespec Typespec, isFromPointer b
 		return &FieldTypePtr{
 			BaseType: baseTy,
 		}, nil
-	case *MapTypespec:
-		keyTy, err := resolver.resolveTypespecBase(t.Key, false)
+	case *MapTypeSpec:
+		keyTy, err := resolver.resolveTypeSpecBase(t.Key, false)
 		if err != nil {
 			return nil, err
 		}
 
-		valueTy, err := resolver.resolveTypespecBase(t.Value, false)
+		valueTy, err := resolver.resolveTypeSpecBase(t.Value, false)
 		if err != nil {
 			return nil, err
 		}
@@ -140,16 +140,16 @@ func (resolver *Resolver) resolveTypespecBase(typespec Typespec, isFromPointer b
 		}, nil
 	default:
 		// TODO(patrik): Better error
-		panic("Unknown typespec")
+		panic("Unknown typeSpec")
 	}
 }
 
-func (resolver *Resolver) resolveTypespec(typespec Typespec) (FieldType, error) {
-	return resolver.resolveTypespecBase(typespec, false)
+func (resolver *Resolver) resolveTypeSpec(typeSpec TypeSpec) (FieldType, error) {
+	return resolver.resolveTypeSpecBase(typeSpec, false)
 }
 
 func (resolver *Resolver) ResolveField(decl *StructDecl, field *FieldDecl) (ResolvedField, error) {
-	ty, err := resolver.resolveTypespec(field.Type)
+	ty, err := resolver.resolveTypeSpec(field.Type)
 	if err != nil {
 		return ResolvedField{}, err
 	}
@@ -192,7 +192,7 @@ func (resolver *Resolver) resolveExtendedStruct(decl *StructDecl) (*ResolvedStru
 			}
 		}
 
-		ty, err := resolver.resolveTypespec(df.Type)
+		ty, err := resolver.resolveTypeSpec(df.Type)
 		if err != nil {
 			return nil, err
 		}
@@ -283,14 +283,14 @@ func (resolver *Resolver) AddStructDecl(decl StructDecl) {
 	})
 }
 
-func CreateResolverFromServerDef(s *ServerDef) (*Resolver, error) {
+func CreateResolverFromAPISpec(s *APISpec) (*Resolver, error) {
 	resolver := NewResolver()
 
 	for _, t := range s.Structures {
 		fields := make([]*FieldDecl, 0, len(t.Fields))
 
 		for _, f := range t.Fields {
-			fieldType, err := ParseTypespec(f.Type)
+			fieldType, err := ParseTypeSpec(f.Type)
 			if err != nil {
 				return nil, err
 			}

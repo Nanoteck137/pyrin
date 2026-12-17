@@ -10,44 +10,44 @@ import (
 
 type typeNameLookup func(ty any) (string, error)
 
-func CreateServerDef(router *Router, fieldNameFilter NameFilter) (ServerDef, error) {
-	res := ServerDef{
-		Version: ServerDefVersion1,
+func CreateAPISpec(router *Router, fieldNameFilter NameFilter) (APISpec, error) {
+	res := APISpec{
+		Version: APISpecVersion1,
 	}
 
 	resolver := NewResolver()
-	structRegistry := NewStructRegistry()
+	typeRegistry := NewTypeRegistry()
 
-	if err := registerRouteTypes(router, structRegistry); err != nil {
-		return ServerDef{}, err
+	if err := registerRouteTypes(router, typeRegistry); err != nil {
+		return APISpec{}, err
 	}
 
-	decls, err := structRegistry.GetStructDecls()
+	decls, err := typeRegistry.GetStructDecls()
 	if err != nil {
-		return ServerDef{}, err
+		return APISpec{}, err
 	}
 
 	if err := validateFieldNames(decls, fieldNameFilter); err != nil {
-		return ServerDef{}, err
+		return APISpec{}, err
 	}
 
 	for _, decl := range decls {
 		resolver.AddStructDecl(decl)
 	}
 
-	getTypeName := newTypeNameLookup(structRegistry, resolver)
+	getTypeName := newTypeNameLookup(typeRegistry, resolver)
 
 	for _, route := range router.Routes {
 		endpoint, err := buildEndpoint(route, getTypeName)
 		if err != nil {
-			return ServerDef{}, err
+			return APISpec{}, err
 		}
 		res.Endpoints = append(res.Endpoints, endpoint)
 	}
 
-	structs, err := buildStructDefs(resolver)
+	structs, err := buildStructTypes(resolver)
 	if err != nil {
-		return ServerDef{}, err
+		return APISpec{}, err
 	}
 	res.Structures = structs
 
@@ -62,7 +62,7 @@ func CreateServerDef(router *Router, fieldNameFilter NameFilter) (ServerDef, err
 	return res, nil
 }
 
-func registerRouteTypes(router *Router, registry *StructRegistry) error {
+func registerRouteTypes(router *Router, registry *TypeRegistry) error {
 	for _, route := range router.Routes {
 		switch route := route.(type) {
 		case ApiRoute:
@@ -103,7 +103,7 @@ func validateFieldNames(decls []StructDecl, fieldNameFilter NameFilter) error {
 }
 
 func newTypeNameLookup(
-	registry *StructRegistry,
+	registry *TypeRegistry,
 	resolver *Resolver,
 ) typeNameLookup {
 	return func(ty any) (string, error) {
@@ -177,15 +177,15 @@ func buildEndpoint(route Route, getTypeName typeNameLookup) (Endpoint, error) {
 	}
 }
 
-func buildStructDefs(resolver *Resolver) ([]StructDef, error) {
-	var res []StructDef
+func buildStructTypes(resolver *Resolver) ([]StructType, error) {
+	var res []StructType
 	for _, st := range resolver.Symbols {
 		if st.State != SymbolResolved {
 			continue
 		}
 
 		rs := st.ResolvedStruct
-		fields := make([]StructFieldDef, 0, len(rs.Fields))
+		fields := make([]StructField, 0, len(rs.Fields))
 
 		for _, f := range rs.Fields {
 			s, err := fieldTypeToString(f.Type)
@@ -193,14 +193,14 @@ func buildStructDefs(resolver *Resolver) ([]StructDef, error) {
 				return nil, err
 			}
 
-			fields = append(fields, StructFieldDef{
+			fields = append(fields, StructField{
 				Name:      f.Name,
 				Type:      s,
 				OmitEmpty: f.OmitEmpty,
 			})
 		}
 
-		res = append(res, StructDef{
+		res = append(res, StructType{
 			Name:   st.Name,
 			Fields: fields,
 		})

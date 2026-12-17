@@ -25,7 +25,7 @@ type DartGenerator struct {
 	NameMapping map[string]string
 }
 
-func (g *DartGenerator) Generate(serverDef *spark.ServerDef, resolver *spark.Resolver, outputDir string) error {
+func (g *DartGenerator) Generate(apiSpec *spark.APISpec, resolver *spark.Resolver, outputDir string) error {
 	buf := &bytes.Buffer{}
 	err := g.generateTypeDefinitionCode(buf, resolver)
 	if err != nil {
@@ -39,7 +39,7 @@ func (g *DartGenerator) Generate(serverDef *spark.ServerDef, resolver *spark.Res
 	}
 
 	buf = &bytes.Buffer{}
-	err = g.generateClientCode(buf, serverDef)
+	err = g.generateClientCode(buf, apiSpec)
 	if err != nil {
 		return err
 	}
@@ -319,7 +319,7 @@ func (g *DartGenerator) generateUrlForEndpoint(w *spark.CodeWriter, e *spark.End
 	return nil
 }
 
-func (g *DartGenerator) generateClientCode(out io.Writer, serverDef *spark.ServerDef) error {
+func (g *DartGenerator) generateClientCode(out io.Writer, apiSpec *spark.APISpec) error {
 	w := spark.NewCodeWriter(out, indent)
 
 	w.Writef("// %s\n", warningMessage)
@@ -345,7 +345,7 @@ func (g *DartGenerator) generateClientCode(out io.Writer, serverDef *spark.Serve
 
 	w.IndentWritef("late ClientUrls url;")
 
-	for _, endpoint := range serverDef.Endpoints {
+	for _, endpoint := range apiSpec.Endpoints {
 		w.IndentWritef("\n")
 
 		switch endpoint.Type {
@@ -375,7 +375,7 @@ func (g *DartGenerator) generateClientCode(out io.Writer, serverDef *spark.Serve
 
 	w.IndentWritef("String baseUrl;\n")
 
-	for _, endpoint := range serverDef.Endpoints {
+	for _, endpoint := range apiSpec.Endpoints {
 		w.IndentWritef("\n")
 
 		err := g.generateUrlForEndpoint(&w, &endpoint)
