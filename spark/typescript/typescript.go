@@ -405,7 +405,6 @@ func (g *TypescriptGenerator) generateClientCode(out io.Writer, serverDef *spark
 
 	w.Unindent()
 	w.IndentWritef("}\n")
-	
 
 	return nil
 }

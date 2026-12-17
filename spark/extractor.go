@@ -24,15 +24,13 @@ func NewStructRegistry() *StructRegistry {
 	}
 }
 
-func (c *StructRegistry) isTypeRegisterd(t reflect.Type) bool {
-	// fullName := t.PkgPath() + "-" + t.Name()
+func (c *StructRegistry) isTypeRegistered(t reflect.Type) bool {
 	_, exists := c.names[t]
 	return exists
 }
 
 func (c *StructRegistry) registerType(t reflect.Type) {
 	name := t.Name()
-	// fullName := t.PkgPath() + "-" + name
 
 	used, exists := c.nameUsed[name]
 	if !exists {
@@ -75,7 +73,7 @@ func (c *StructRegistry) check(t reflect.Type) error {
 		return errors.New("Type needs to be struct")
 	}
 
-	if c.isTypeRegisterd(t) {
+	if c.isTypeRegistered(t) {
 		return nil
 	}
 
@@ -204,8 +202,8 @@ func (c *StructRegistry) GetStructDecls() ([]StructDecl, error) {
 			}
 
 			fields = append(fields, &FieldDecl{
-				Name: name,
-				Type: ts,
+				Name:      name,
+				Type:      ts,
 				OmitEmpty: omitEmpty,
 			})
 		}

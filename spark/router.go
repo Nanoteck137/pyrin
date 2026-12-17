@@ -17,7 +17,7 @@ func (r *Router) AddRoute(route Route) {
 }
 
 func (r *Router) Group(
-	prefix string, 
+	prefix string,
 	middlewares ...pyrin.MiddlewareFunc,
 ) pyrin.Group {
 	return NewRouteGroup(r, prefix)
@@ -83,11 +83,11 @@ func (r *RouteGroup) Register(handlers ...pyrin.Handler) {
 
 			r.Router.AddRoute(ApiRoute{
 				Name:         h.Name,
-			Path:         joinPaths(r.Prefix, h.Path),
-			Method:       h.Method,
-			ErrorTypes:   h.Errors,
-			ResponseType: h.ResponseType,
-			BodyType:     h.BodyType,
+				Path:         joinPaths(r.Prefix, h.Path),
+				Method:       h.Method,
+				ErrorTypes:   h.Errors,
+				ResponseType: h.ResponseType,
+				BodyType:     h.BodyType,
 			})
 		case pyrin.FormApiHandler:
 			if h.Name == "" {
@@ -96,11 +96,11 @@ func (r *RouteGroup) Register(handlers ...pyrin.Handler) {
 
 			r.Router.AddRoute(FormApiRoute{
 				Name:         h.Name,
-			Path:         joinPaths(r.Prefix, h.Path),
-			Method:       h.Method,
-			ErrorTypes:   h.Errors,
-			ResponseType: h.ResponseType,
-			Spec:         h.Spec,
+				Path:         joinPaths(r.Prefix, h.Path),
+				Method:       h.Method,
+				ErrorTypes:   h.Errors,
+				ResponseType: h.ResponseType,
+				Spec:         h.Spec,
 			})
 		case pyrin.NormalHandler:
 			if h.Name == "" {

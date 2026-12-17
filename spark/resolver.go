@@ -282,3 +282,35 @@ func (resolver *Resolver) AddStructDecl(decl StructDecl) {
 		Decl: decl,
 	})
 }
+
+func CreateResolverFromServerDef(s *ServerDef) (*Resolver, error) {
+	resolver := NewResolver()
+
+	for _, t := range s.Structures {
+		fields := make([]*FieldDecl, 0, len(t.Fields))
+
+		for _, f := range t.Fields {
+			fieldType, err := ParseTypespec(f.Type)
+			if err != nil {
+				return nil, err
+			}
+
+			fields = append(fields, &FieldDecl{
+				Name:      f.Name,
+				Type:      fieldType,
+				OmitEmpty: f.OmitEmpty,
+			})
+		}
+
+		resolver.AddStructDecl(StructDecl{
+			Name:   t.Name,
+			Fields: fields,
+		})
+	}
+
+	if err := resolver.ResolveAll(); err != nil {
+		return nil, err
+	}
+
+	return resolver, nil
+}

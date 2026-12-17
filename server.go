@@ -45,12 +45,11 @@ func (g *serverGroup) Register(handlers ...Handler) {
 				writeJSON(w, http.StatusOK, SuccessResponse(data))
 			}
 
-			var handler http.Handler = http.HandlerFunc(handlerFn)
-			for i := len(h.Middlewares) - 1; i >= 0; i-- {
-				handler = h.Middlewares[i](handler)
-			}
-
-			g.router.Method(h.Method, convertPath(h.Path), handler)
+			g.router.Method(
+				h.Method,
+				convertPath(h.Path),
+				applyMiddlewares(http.HandlerFunc(handlerFn), h.Middlewares),
+			)
 
 		case FormApiHandler:
 			handlerFn := func(w http.ResponseWriter, r *http.Request) {
@@ -87,12 +86,11 @@ func (g *serverGroup) Register(handlers ...Handler) {
 				writeJSON(w, http.StatusOK, SuccessResponse(data))
 			}
 
-			var handler http.Handler = http.HandlerFunc(handlerFn)
-			for i := len(h.Middlewares) - 1; i >= 0; i-- {
-				handler = h.Middlewares[i](handler)
-			}
-
-			g.router.Method(h.Method, convertPath(h.Path), handler)
+			g.router.Method(
+				h.Method,
+				convertPath(h.Path),
+				applyMiddlewares(http.HandlerFunc(handlerFn), h.Middlewares),
+			)
 
 		case NormalHandler:
 			handlerFn := func(w http.ResponseWriter, r *http.Request) {
@@ -108,14 +106,23 @@ func (g *serverGroup) Register(handlers ...Handler) {
 				}
 			}
 
-			var handler http.Handler = http.HandlerFunc(handlerFn)
-			for i := len(h.Middlewares) - 1; i >= 0; i-- {
-				handler = h.Middlewares[i](handler)
-			}
-
-			g.router.Method(h.Method, convertPath(h.Path), handler)
+			g.router.Method(
+				h.Method,
+				convertPath(h.Path),
+				applyMiddlewares(http.HandlerFunc(handlerFn), h.Middlewares),
+			)
 		}
 	}
+}
+
+func applyMiddlewares(
+	handler http.Handler,
+	middlewares []MiddlewareFunc,
+) http.Handler {
+	for i := len(middlewares) - 1; i >= 0; i-- {
+		handler = middlewares[i](handler)
+	}
+	return handler
 }
 
 type Server struct {
