@@ -152,9 +152,22 @@ Added to `pyrin.Group` / route helpers:
 - handler metadata fields: `Tags`, `Security`, `Status`, `Raw`
 - group middleware inheritance through nesting
 - registration helpers: `pyrin.Get`, `Post`, `Put`, `Patch`, `Delete` with
-  `ApiOption` helpers (`WithQueryType`, `WithBodyType`, `WithResponseType`,
-  `WithErrors`, `WithTags`, `WithSecurity`, `WithStatus`, `WithRaw`,
-  `WithMiddlewares`)
+  options collected via `pyrin.Option(...)` before the handler argument:
+  ```go
+  pyrin.Get(
+      "Health",
+      "/health",
+      pyrin.Option(
+          pyrin.WithResponseType(HealthResponse{}),
+          pyrin.WithTags("system"),
+      ),
+      func(c pyrin.Context) (any, error) {
+          return HealthResponse{Status: "ok"}, nil
+      },
+  )
+  ```
+- options: `WithQueryType`, `WithBodyType`, `WithResponseType`, `WithErrors`,
+  `WithTags`, `WithSecurity`, `WithStatus`, `WithRaw`, `WithMiddlewares`
 
 Still planned for later phases:
 

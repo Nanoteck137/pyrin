@@ -140,23 +140,27 @@ func TestCreateAPISpecGroupMetadataAndHelpers(t *testing.T) {
 	api.Register(pyrin.Get(
 		"Ping",
 		"/ping",
+		pyrin.Option(
+			pyrin.WithResponseType(specTestResponse{}),
+		),
 		func(c pyrin.Context) (any, error) {
 			return nil, nil
 		},
-		pyrin.WithResponseType(specTestResponse{}),
 	))
 	admin.Register(pyrin.Post(
 		"AdminThing",
 		"/things",
+		pyrin.Option(
+			pyrin.WithResponseType(specTestResponse{}),
+			pyrin.WithTags("extra"),
+			pyrin.WithSecurity("admin"),
+			pyrin.WithStatus(http.StatusCreated),
+			pyrin.WithRaw("application/json"),
+			pyrin.WithErrors("FORBIDDEN"),
+		),
 		func(c pyrin.Context) (any, error) {
 			return nil, nil
 		},
-		pyrin.WithResponseType(specTestResponse{}),
-		pyrin.WithTags("extra"),
-		pyrin.WithSecurity("admin"),
-		pyrin.WithStatus(http.StatusCreated),
-		pyrin.WithRaw("application/json"),
-		pyrin.WithErrors("FORBIDDEN"),
 	))
 
 	spec, err := CreateAPISpec(router, NameFilter{})

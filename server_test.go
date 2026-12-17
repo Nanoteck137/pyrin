@@ -43,6 +43,7 @@ func TestNestedGroupsAndMiddleware(t *testing.T) {
 		admin.Register(Get(
 			"AdminPing",
 			"/ping",
+			nil,
 			func(c Context) (any, error) {
 				return map[string]string{"status": "ok"}, nil
 			},
@@ -75,6 +76,7 @@ func TestResponseHelpers(t *testing.T) {
 			router.Group("/").Register(Post(
 				"CreateThing",
 				"/things",
+				nil,
 				func(c Context) (any, error) {
 					return Created(map[string]string{"id": "1"}), nil
 				},
@@ -101,6 +103,7 @@ func TestResponseHelpers(t *testing.T) {
 			router.Group("/").Register(Delete(
 				"DeleteThing",
 				"/things/:id",
+				nil,
 				func(c Context) (any, error) {
 					return NoContent(), nil
 				},
@@ -120,6 +123,7 @@ func TestResponseHelpers(t *testing.T) {
 			router.Group("/").Register(Get(
 				"RawText",
 				"/raw",
+				nil,
 				func(c Context) (any, error) {
 					return Raw("text/plain", []byte("hello")), nil
 				},
@@ -142,6 +146,7 @@ func TestResponseHelpers(t *testing.T) {
 			router.Group("/").Register(Get(
 				"StreamText",
 				"/stream",
+				nil,
 				func(c Context) (any, error) {
 					return RawResponse{
 						Status:      http.StatusAccepted,
@@ -176,15 +181,15 @@ func TestHandlerMiddlewaresOption(t *testing.T) {
 		router.Group("/").Register(Get(
 			"WithMiddleware",
 			"/middleware",
-			func(c Context) (any, error) {
-				return map[string]string{"ok": "yes"}, nil
-			},
-			WithMiddlewares(func(next http.Handler) http.Handler {
+			Option(WithMiddlewares(func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					w.Header().Set("X-Handler", "yes")
 					next.ServeHTTP(w, r)
 				})
-			}),
+			})),
+			func(c Context) (any, error) {
+				return map[string]string{"ok": "yes"}, nil
+			},
 		))
 	})
 

@@ -5,6 +5,11 @@ import "net/http"
 // ApiOption configures an ApiHandler created with the registration helpers.
 type ApiOption func(*ApiHandler)
 
+// Option groups route options so they can be declared before the handler.
+func Option(options ...ApiOption) []ApiOption {
+	return append([]ApiOption(nil), options...)
+}
+
 // WithResponseType sets the handler's response type.
 func WithResponseType(responseType any) ApiOption {
 	return func(h *ApiHandler) {
@@ -86,8 +91,8 @@ func newApiHandler(
 	method string,
 	name string,
 	path string,
-	handler ApiHandlerFunc,
 	options []ApiOption,
+	handler ApiHandlerFunc,
 ) ApiHandler {
 	h := ApiHandler{
 		Name:        name,
@@ -107,48 +112,48 @@ func newApiHandler(
 func Get(
 	name string,
 	path string,
+	options []ApiOption,
 	handler ApiHandlerFunc,
-	options ...ApiOption,
 ) ApiHandler {
-	return newApiHandler(http.MethodGet, name, path, handler, options)
+	return newApiHandler(http.MethodGet, name, path, options, handler)
 }
 
 // Post creates a POST ApiHandler.
 func Post(
 	name string,
 	path string,
+	options []ApiOption,
 	handler ApiHandlerFunc,
-	options ...ApiOption,
 ) ApiHandler {
-	return newApiHandler(http.MethodPost, name, path, handler, options)
+	return newApiHandler(http.MethodPost, name, path, options, handler)
 }
 
 // Put creates a PUT ApiHandler.
 func Put(
 	name string,
 	path string,
+	options []ApiOption,
 	handler ApiHandlerFunc,
-	options ...ApiOption,
 ) ApiHandler {
-	return newApiHandler(http.MethodPut, name, path, handler, options)
+	return newApiHandler(http.MethodPut, name, path, options, handler)
 }
 
 // Patch creates a PATCH ApiHandler.
 func Patch(
 	name string,
 	path string,
+	options []ApiOption,
 	handler ApiHandlerFunc,
-	options ...ApiOption,
 ) ApiHandler {
-	return newApiHandler(http.MethodPatch, name, path, handler, options)
+	return newApiHandler(http.MethodPatch, name, path, options, handler)
 }
 
 // Delete creates a DELETE ApiHandler.
 func Delete(
 	name string,
 	path string,
+	options []ApiOption,
 	handler ApiHandlerFunc,
-	options ...ApiOption,
 ) ApiHandler {
-	return newApiHandler(http.MethodDelete, name, path, handler, options)
+	return newApiHandler(http.MethodDelete, name, path, options, handler)
 }

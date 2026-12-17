@@ -27,15 +27,26 @@ func registerRoutes(router pyrin.Router) {
 		pyrin.Get(
 			"Health",
 			"/health",
+			pyrin.Option(
+				pyrin.WithResponseType(HealthResponse{}),
+				pyrin.WithTags("system"),
+			),
 			func(c pyrin.Context) (any, error) {
 				return HealthResponse{Status: "ok"}, nil
 			},
-			pyrin.WithResponseType(HealthResponse{}),
-			pyrin.WithTags("system"),
 		),
 		pyrin.Post(
 			"Echo",
 			"/echo/:id",
+			pyrin.Option(
+				pyrin.WithQueryType(EchoQuery{}),
+				pyrin.WithParamsType(EchoParams{}),
+				pyrin.WithHeadersType(EchoHeaders{}),
+				pyrin.WithBodyType(EchoBody{}),
+				pyrin.WithResponseType(EchoResponse{}),
+				pyrin.WithErrors(errEchoNotFound),
+				pyrin.WithTags("echo"),
+			),
 			func(c pyrin.Context) (any, error) {
 				params, err := pyrin.Params[EchoParams](c)
 				if err != nil {
@@ -84,13 +95,6 @@ func registerRoutes(router pyrin.Router) {
 					Payload:   body.Payload,
 				}, nil
 			},
-			pyrin.WithQueryType(EchoQuery{}),
-			pyrin.WithParamsType(EchoParams{}),
-			pyrin.WithHeadersType(EchoHeaders{}),
-			pyrin.WithBodyType(EchoBody{}),
-			pyrin.WithResponseType(EchoResponse{}),
-			pyrin.WithErrors(errEchoNotFound),
-			pyrin.WithTags("echo"),
 		),
 		pyrin.FormApiHandler{
 			Name:         "Upload",
