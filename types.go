@@ -31,6 +31,9 @@ type ApiHandler struct {
 	Name         string
 	Method       string
 	Path         string
+	QueryType    any
+	ParamsType   any
+	HeadersType  any
 	ResponseType any
 	BodyType     any
 	Errors       []ErrorType
@@ -53,6 +56,9 @@ type FormApiHandler struct {
 	Name         string
 	Method       string
 	Path         string
+	QueryType    any
+	ParamsType   any
+	HeadersType  any
 	ResponseType any
 	Spec         FormSpec
 	Errors       []ErrorType

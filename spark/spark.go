@@ -35,6 +35,10 @@ type Endpoint struct {
 	Path     string       `json:"path"`
 	Response string       `json:"response,omitempty"`
 	Body     string       `json:"body,omitempty"`
+	Query    string       `json:"query,omitempty"`
+	Params   string       `json:"params,omitempty"`
+	Headers  string       `json:"headers,omitempty"`
+	Errors   []string     `json:"errors,omitempty"`
 	// TODO(patrik): Add form constrains
 }
 

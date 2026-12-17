@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/nanoteck137/validate"
 )
 
 var _ Context = (*wrapperContext)(nil)
@@ -94,27 +93,23 @@ func Body[T any](c Context) (T, error) {
 
 	err := decoder.Decode(&res)
 	if err != nil {
-		return res, err
+		return res, ValidationError(map[string]string{
+			"body": err.Error(),
+		})
 	}
 
-	var p any = &res
-	if t, ok := p.(Transformable); ok {
-		t.Transform()
-	}
-
-	if v, ok := p.(validate.Validatable); ok {
-		err = v.Validate()
-		if err != nil {
-			extra := make(map[string]string)
-
-			if e, ok := err.(validate.Errors); ok {
-				for k, v := range e {
-					extra[k] = v.Error()
-				}
-			}
-
-			return res, ValidationError(extra)
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			err = errors.New("multiple JSON values")
 		}
+		return res, ValidationError(map[string]string{
+			"body": err.Error(),
+		})
+	}
+
+	if err := validateRequest(&res); err != nil {
+		return res, err
 	}
 
 	return res, nil

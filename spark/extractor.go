@@ -107,7 +107,8 @@ func (c *TypeRegistry) Register(value any) error {
 
 func (c *TypeRegistry) getType(t reflect.Type) TypeSpec {
 	switch t.Kind() {
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		return &IdentTypeSpec{Ident: "int"}
 	case reflect.Bool:
 		return &IdentTypeSpec{Ident: "bool"}

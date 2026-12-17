@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"github.com/maruel/natural"
+	"github.com/nanoteck137/pyrin"
 )
 
 type typeNameLookup func(ty any) (string, error)
@@ -13,6 +14,10 @@ type typeNameLookup func(ty any) (string, error)
 func CreateAPISpec(router *Router, fieldNameFilter NameFilter) (APISpec, error) {
 	res := APISpec{
 		Version: APISpecVersion1,
+	}
+
+	if err := validateEndpointNames(router); err != nil {
+		return APISpec{}, err
 	}
 
 	resolver := NewResolver()
@@ -62,6 +67,32 @@ func CreateAPISpec(router *Router, fieldNameFilter NameFilter) (APISpec, error) 
 	return res, nil
 }
 
+func validateEndpointNames(router *Router) error {
+	seen := make(map[string]struct{})
+	for _, route := range router.Routes {
+		var name string
+		switch route := route.(type) {
+		case ApiRoute:
+			name = route.Name
+		case FormApiRoute:
+			name = route.Name
+		case NormalRoute:
+			name = route.Name
+		default:
+			return fmt.Errorf("unimplemented route type: %T", route)
+		}
+
+		if name == "" {
+			continue
+		}
+		if _, exists := seen[name]; exists {
+			return fmt.Errorf("duplicate endpoint name: %s", name)
+		}
+		seen[name] = struct{}{}
+	}
+	return nil
+}
+
 func registerRouteTypes(router *Router, registry *TypeRegistry) error {
 	for _, route := range router.Routes {
 		switch route := route.(type) {
@@ -72,6 +103,14 @@ func registerRouteTypes(router *Router, registry *TypeRegistry) error {
 			if err := registry.Register(route.BodyType); err != nil {
 				return err
 			}
+			if err := registerBindingTypes(
+				registry,
+				route.QueryType,
+				route.ParamsType,
+				route.HeadersType,
+			); err != nil {
+				return err
+			}
 		case FormApiRoute:
 			if err := registry.Register(route.ResponseType); err != nil {
 				return err
@@ -79,9 +118,29 @@ func registerRouteTypes(router *Router, registry *TypeRegistry) error {
 			if err := registry.Register(route.Spec.BodyType); err != nil {
 				return err
 			}
+			if err := registerBindingTypes(
+				registry,
+				route.QueryType,
+				route.ParamsType,
+				route.HeadersType,
+			); err != nil {
+				return err
+			}
 		case NormalRoute:
 		default:
 			return fmt.Errorf("unimplemented route type: %T", route)
+		}
+	}
+	return nil
+}
+
+func registerBindingTypes(
+	registry *TypeRegistry,
+	queryType, paramsType, headersType any,
+) error {
+	for _, ty := range []any{queryType, paramsType, headersType} {
+		if err := registry.Register(ty); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -138,6 +197,21 @@ func buildEndpoint(route Route, getTypeName typeNameLookup) (Endpoint, error) {
 			return Endpoint{}, err
 		}
 
+		queryType, err := getTypeName(route.QueryType)
+		if err != nil {
+			return Endpoint{}, err
+		}
+
+		paramsType, err := getTypeName(route.ParamsType)
+		if err != nil {
+			return Endpoint{}, err
+		}
+
+		headersType, err := getTypeName(route.HeadersType)
+		if err != nil {
+			return Endpoint{}, err
+		}
+
 		return Endpoint{
 			Type:     EndpointTypeApi,
 			Name:     route.Name,
@@ -145,6 +219,10 @@ func buildEndpoint(route Route, getTypeName typeNameLookup) (Endpoint, error) {
 			Path:     route.Path,
 			Response: responseType,
 			Body:     bodyType,
+			Query:    queryType,
+			Params:   paramsType,
+			Headers:  headersType,
+			Errors:   errorTypeStrings(route.ErrorTypes),
 		}, nil
 	case FormApiRoute:
 		responseType, err := getTypeName(route.ResponseType)
@@ -157,6 +235,21 @@ func buildEndpoint(route Route, getTypeName typeNameLookup) (Endpoint, error) {
 			return Endpoint{}, err
 		}
 
+		queryType, err := getTypeName(route.QueryType)
+		if err != nil {
+			return Endpoint{}, err
+		}
+
+		paramsType, err := getTypeName(route.ParamsType)
+		if err != nil {
+			return Endpoint{}, err
+		}
+
+		headersType, err := getTypeName(route.HeadersType)
+		if err != nil {
+			return Endpoint{}, err
+		}
+
 		return Endpoint{
 			Type:     EndpointTypeForm,
 			Name:     route.Name,
@@ -164,6 +257,10 @@ func buildEndpoint(route Route, getTypeName typeNameLookup) (Endpoint, error) {
 			Path:     route.Path,
 			Response: responseType,
 			Body:     bodyType,
+			Query:    queryType,
+			Params:   paramsType,
+			Headers:  headersType,
+			Errors:   errorTypeStrings(route.ErrorTypes),
 		}, nil
 	case NormalRoute:
 		return Endpoint{
@@ -175,6 +272,17 @@ func buildEndpoint(route Route, getTypeName typeNameLookup) (Endpoint, error) {
 	default:
 		panic(fmt.Sprintf("unimplemented route type: %T", route))
 	}
+}
+
+func errorTypeStrings(types []pyrin.ErrorType) []string {
+	if len(types) == 0 {
+		return nil
+	}
+	res := make([]string, len(types))
+	for i, errorType := range types {
+		res[i] = string(errorType)
+	}
+	return res
 }
 
 func buildStructTypes(resolver *Resolver) ([]StructType, error) {

@@ -1,0 +1,131 @@
+package main
+
+import (
+	"net/http"
+	"os"
+
+	"github.com/nanoteck137/pyrin"
+)
+
+const errEchoNotFound pyrin.ErrorType = "ECHO_NOT_FOUND"
+
+func registerRoutes(router pyrin.Router) {
+	root := router.Group("/")
+	root.Register(pyrin.NormalHandler{
+		Name:   "GetReadme",
+		Method: http.MethodGet,
+		Path:   "/file",
+		HandlerFunc: func(c pyrin.Context) error {
+			return pyrin.ServeFile(c, os.DirFS("."), "README.md")
+		},
+	})
+
+	api := router.Group("/api/v1")
+	api.Register(
+		pyrin.ApiHandler{
+			Name:         "Health",
+			Method:       http.MethodGet,
+			Path:         "/health",
+			ResponseType: HealthResponse{},
+			HandlerFunc: func(c pyrin.Context) (any, error) {
+				return HealthResponse{Status: "ok"}, nil
+			},
+		},
+		pyrin.ApiHandler{
+			Name:         "Echo",
+			Method:       http.MethodPost,
+			Path:         "/echo/:id",
+			QueryType:    EchoQuery{},
+			ParamsType:   EchoParams{},
+			HeadersType:  EchoHeaders{},
+			BodyType:     EchoBody{},
+			ResponseType: EchoResponse{},
+			Errors:       []pyrin.ErrorType{errEchoNotFound},
+			HandlerFunc: func(c pyrin.Context) (any, error) {
+				params, err := pyrin.Params[EchoParams](c)
+				if err != nil {
+					return nil, err
+				}
+
+				query, err := pyrin.Query[EchoQuery](c)
+				if err != nil {
+					return nil, err
+				}
+
+				headers, err := pyrin.Headers[EchoHeaders](c)
+				if err != nil {
+					return nil, err
+				}
+
+				body, err := pyrin.Body[EchoBody](c)
+				if err != nil {
+					return nil, err
+				}
+
+				if params.ID == "missing" {
+					return nil, &pyrin.Error{
+						Code:    http.StatusNotFound,
+						Type:    errEchoNotFound,
+						Message: "echo item not found",
+					}
+				}
+
+				include := query.Include
+				if include == nil {
+					include = []string{}
+				}
+				debug := false
+				if query.Debug != nil {
+					debug = *query.Debug
+				}
+
+				return EchoResponse{
+					ID:        params.ID,
+					Message:   query.Message,
+					Limit:     query.Limit,
+					Include:   include,
+					Debug:     debug,
+					RequestID: headers.RequestID,
+					Payload:   body.Payload,
+				}, nil
+			},
+		},
+		pyrin.FormApiHandler{
+			Name:         "Upload",
+			Method:       http.MethodPost,
+			Path:         "/upload",
+			ResponseType: UploadResponse{},
+			Spec: pyrin.FormSpec{
+				BodyType: UploadBody{},
+				Files: map[string]pyrin.FormFileSpec{
+					"files": {NumExpected: 1},
+				},
+			},
+			HandlerFunc: func(c pyrin.Context) (any, error) {
+				body, err := pyrin.Body[UploadBody](c)
+				if err != nil {
+					return nil, err
+				}
+
+				files, err := pyrin.FormFiles(c, "files")
+				if err != nil {
+					return nil, err
+				}
+
+				res := UploadResponse{
+					Title: body.Title,
+					Count: body.Count,
+					Files: make([]UploadFile, 0, len(files)),
+				}
+				for _, file := range files {
+					res.Files = append(res.Files, UploadFile{
+						Filename: file.Filename,
+						Size:     file.Size,
+					})
+				}
+
+				return res, nil
+			},
+		},
+	)
+}

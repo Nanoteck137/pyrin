@@ -32,6 +32,9 @@ type ApiRoute struct {
 	Path         string
 	Method       string
 	ErrorTypes   []pyrin.ErrorType
+	QueryType    any
+	ParamsType   any
+	HeadersType  any
 	ResponseType any
 	BodyType     any
 }
@@ -43,6 +46,9 @@ type FormApiRoute struct {
 	Path         string
 	Method       string
 	ErrorTypes   []pyrin.ErrorType
+	QueryType    any
+	ParamsType   any
+	HeadersType  any
 	ResponseType any
 	Spec         pyrin.FormSpec
 }
@@ -86,6 +92,9 @@ func (r *RouteGroup) Register(handlers ...pyrin.Handler) {
 				Path:         joinPaths(r.Prefix, h.Path),
 				Method:       h.Method,
 				ErrorTypes:   h.Errors,
+				QueryType:    h.QueryType,
+				ParamsType:   h.ParamsType,
+				HeadersType:  h.HeadersType,
 				ResponseType: h.ResponseType,
 				BodyType:     h.BodyType,
 			})
@@ -99,6 +108,9 @@ func (r *RouteGroup) Register(handlers ...pyrin.Handler) {
 				Path:         joinPaths(r.Prefix, h.Path),
 				Method:       h.Method,
 				ErrorTypes:   h.Errors,
+				QueryType:    h.QueryType,
+				ParamsType:   h.ParamsType,
+				HeadersType:  h.HeadersType,
 				ResponseType: h.ResponseType,
 				Spec:         h.Spec,
 			})

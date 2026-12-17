@@ -176,10 +176,15 @@ func NewServer(config *ServerConfig) *Server {
 		mux.Use(m)
 	}
 
-	return &Server{
+	server := &Server{
 		mux:          mux,
 		errorHandler: errHandler,
 	}
+	if config.RegisterHandlers != nil {
+		config.RegisterHandlers(server)
+	}
+
+	return server
 }
 
 func (s *Server) Start(addr string) error {

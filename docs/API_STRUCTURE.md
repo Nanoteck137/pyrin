@@ -269,14 +269,19 @@ Once the spec carries the extra metadata:
 
 ## Phased implementation plan
 
-### Phase 1 — Request binding and spec metadata (start here)
-- [ ] Add `Query`, `Params`, `Headers` binding helpers with reflection/tag
+### Phase 1 — Request binding and spec metadata (implemented)
+- [x] Add `Query`, `Params`, `Headers` binding helpers with reflection/tag
       parsing, defaults, slices/pointers, `Transform`/`Validate`.
-- [ ] Add `QueryType`, `ParamsType`, `HeadersType` fields to handlers/routes.
-- [ ] Emit query/params/headers/errors metadata in `APISpec`/`Endpoint`.
-- [ ] Wrap JSON decode errors into structured validation errors.
-- [ ] Validate duplicate endpoint names in `CreateAPISpec`.
-- [ ] Add unit tests for binding, metadata extraction, error mapping.
+- [x] Add `QueryType`, `ParamsType`, `HeadersType` fields to handlers/routes.
+- [x] Emit query/params/headers/errors metadata in `APISpec`/`Endpoint`.
+- [x] Wrap JSON decode errors into structured validation errors.
+- [x] Validate duplicate endpoint names in `CreateAPISpec`.
+- [x] Add unit tests for binding, metadata extraction, error mapping.
+
+The `cmd/test` fixture app was also split into focused files
+(`main.go`, `routes.go`, `types.go`, `generate.go`) and demonstrates typed
+query/path/header/body/form binding and client generation (`-generate`,
+`-generate-only`).
 
 ### Phase 2 — Groups, security metadata, response helper
 - [ ] Nested groups, tags/security metadata, registration helpers.
