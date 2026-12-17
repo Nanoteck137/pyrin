@@ -6,8 +6,7 @@ import (
 	"reflect"
 )
 
-// ErrorTag is kept for compatibility. Prefer WithTag for scoped tag selection.
-var ErrorTag = "json"
+const defaultErrorTag = "json"
 
 type StructOption interface {
 	structOption()
@@ -25,7 +24,7 @@ type tagOption string
 func (t tagOption) structOption() {}
 
 // WithTag selects the struct tag used for display field names for this
-// ValidateStruct call without mutating global ErrorTag.
+// ValidateStruct call.
 func WithTag(tag string) StructOption {
 	return tagOption(tag)
 }
@@ -56,7 +55,7 @@ func ValidateStructWithContext(
 	}
 
 	structValue := value.Elem()
-	tag := ErrorTag
+	tag := defaultErrorTag
 	var fields []*FieldRules
 	for _, option := range options {
 		switch opt := option.(type) {

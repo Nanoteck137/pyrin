@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 )
 
 func requireErrors(t *testing.T, err error) *Errors {
@@ -21,21 +20,25 @@ func requireErrors(t *testing.T, err error) *Errors {
 	return errs
 }
 
-func TestErrorObject(t *testing.T) {
+func TestError(t *testing.T) {
+	cause := errors.New("cause")
 	err := NewError("custom", "must be at least {{.min}}").
-		WithParam("min", 3)
-	if err.Code() != "custom" {
-		t.Fatalf("code = %q", err.Code())
+		WithParam("min", 3).
+		WithCause(cause)
+	if err.Code != "custom" {
+		t.Fatalf("code = %q", err.Code)
 	}
-	if err.Message() != "must be at least {{.min}}" {
-		t.Fatalf("message = %q", err.Message())
+	if err.Message != "must be at least {{.min}}" {
+		t.Fatalf("message = %q", err.Message)
 	}
 	if err.Error() != "must be at least 3" {
 		t.Fatalf("rendered = %q", err.Error())
 	}
-	params := err.Params()
-	if params["min"] != 3 {
-		t.Fatalf("params = %#v", params)
+	if err.Params["min"] != 3 {
+		t.Fatalf("params = %#v", err.Params)
+	}
+	if !errors.Is(err, cause) {
+		t.Fatal("cause was not preserved")
 	}
 }
 
@@ -108,11 +111,11 @@ func TestThresholdRules(t *testing.T) {
 	if !ok {
 		t.Fatalf("error = %T", err)
 	}
-	if validationErr.Code() != CodeMin {
-		t.Fatalf("code = %q", validationErr.Code())
+	if validationErr.Code != CodeMin {
+		t.Fatalf("code = %q", validationErr.Code)
 	}
-	if validationErr.Params()["threshold"] != 5 {
-		t.Fatalf("params = %#v", validationErr.Params())
+	if validationErr.Params["threshold"] != 5 {
+		t.Fatalf("params = %#v", validationErr.Params)
 	}
 	if !strings.Contains(validationErr.Error(), "5") {
 		t.Fatalf("message = %q", validationErr.Error())
@@ -274,14 +277,11 @@ func TestValidateStructScopedTag(t *testing.T) {
 		t.Fatalf("issues = %#v", errs.Issues)
 	}
 
-	// Global ErrorTag remains compatible.
-	oldTag := ErrorTag
-	ErrorTag = "mapstructure"
-	defer func() { ErrorTag = oldTag }()
+	// Default tag is json.
 	err = ValidateStruct(&cfg, Field(&cfg.Id, Required))
 	errs = requireErrors(t, err)
-	if errs.Issues[0].Field != "id" {
-		t.Fatalf("global tag field = %q", errs.Issues[0].Field)
+	if errs.Issues[0].Field != "json_id" {
+		t.Fatalf("default tag field = %q", errs.Issues[0].Field)
 	}
 }
 
@@ -345,5 +345,3 @@ func (p testPayload) Validate() error {
 		Field(&p.Name, Required),
 	)
 }
-
-var _ = time.Second

@@ -45,7 +45,7 @@ func (r RequiredRule) Validate(value any) error {
 	value, isNil := Indirect(value)
 	if r.skipNil && !isNil && IsEmpty(value) ||
 		!r.skipNil && (isNil || IsEmpty(value)) {
-		if r.err != nil {
+		if r.err.Code != "" {
 			return r.err
 		}
 		if r.skipNil {
@@ -63,7 +63,7 @@ func (r RequiredRule) When(condition bool) RequiredRule {
 
 func (r RequiredRule) Error(message string) RequiredRule {
 	base := r.err
-	if base == nil {
+	if base.Code == "" {
 		if r.skipNil {
 			base = ErrNilOrNotEmpty
 		} else {
@@ -74,7 +74,7 @@ func (r RequiredRule) Error(message string) RequiredRule {
 	return r
 }
 
-func (r RequiredRule) ErrorObject(err Error) RequiredRule {
+func (r RequiredRule) WithError(err Error) RequiredRule {
 	r.err = err
 	return r
 }
@@ -93,7 +93,7 @@ func (r NotNilRule) Validate(value any) error {
 
 	_, isNil := Indirect(value)
 	if isNil {
-		if r.err != nil {
+		if r.err.Code != "" {
 			return r.err
 		}
 		return ErrNotNilRequired
@@ -108,14 +108,14 @@ func (r NotNilRule) When(condition bool) NotNilRule {
 
 func (r NotNilRule) Error(message string) NotNilRule {
 	base := r.err
-	if base == nil {
+	if base.Code == "" {
 		base = ErrNotNilRequired
 	}
 	r.err = base.WithMessage(message)
 	return r
 }
 
-func (r NotNilRule) ErrorObject(err Error) NotNilRule {
+func (r NotNilRule) WithError(err Error) NotNilRule {
 	r.err = err
 	return r
 }
@@ -138,7 +138,7 @@ func (r AbsentRule) Validate(value any) error {
 
 	value, isNil := Indirect(value)
 	if !r.skipNil && !isNil || r.skipNil && !isNil && !IsEmpty(value) {
-		if r.err != nil {
+		if r.err.Code != "" {
 			return r.err
 		}
 		if r.skipNil {
@@ -156,7 +156,7 @@ func (r AbsentRule) When(condition bool) AbsentRule {
 
 func (r AbsentRule) Error(message string) AbsentRule {
 	base := r.err
-	if base == nil {
+	if base.Code == "" {
 		if r.skipNil {
 			base = ErrEmpty
 		} else {
@@ -167,7 +167,7 @@ func (r AbsentRule) Error(message string) AbsentRule {
 	return r
 }
 
-func (r AbsentRule) ErrorObject(err Error) AbsentRule {
+func (r AbsentRule) WithError(err Error) AbsentRule {
 	r.err = err
 	return r
 }
@@ -226,7 +226,7 @@ func (r ThresholdRule) Error(message string) ThresholdRule {
 	return r
 }
 
-func (r ThresholdRule) ErrorObject(err Error) ThresholdRule {
+func (r ThresholdRule) WithError(err Error) ThresholdRule {
 	r.err = err
 	return r
 }
@@ -367,7 +367,7 @@ func (r LengthRule) Error(message string) LengthRule {
 	return r
 }
 
-func (r LengthRule) ErrorObject(err Error) LengthRule {
+func (r LengthRule) WithError(err Error) LengthRule {
 	r.err = err
 	return r
 }
@@ -450,7 +450,7 @@ func (r InRule) Error(message string) InRule {
 	return r
 }
 
-func (r InRule) ErrorObject(err Error) InRule {
+func (r InRule) WithError(err Error) InRule {
 	r.err = err
 	return r
 }
@@ -486,7 +486,7 @@ func (r NotInRule) Error(message string) NotInRule {
 	return r
 }
 
-func (r NotInRule) ErrorObject(err Error) NotInRule {
+func (r NotInRule) WithError(err Error) NotInRule {
 	r.err = err
 	return r
 }
@@ -524,7 +524,7 @@ func (r MatchRule) Error(message string) MatchRule {
 	return r
 }
 
-func (r MatchRule) ErrorObject(err Error) MatchRule {
+func (r MatchRule) WithError(err Error) MatchRule {
 	r.err = err
 	return r
 }

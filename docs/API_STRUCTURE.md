@@ -235,10 +235,11 @@ Implemented:
 
 - First-party validation package at `pyrin/validate` replacing the
   `github.com/nanoteck137/validate` fork:
-  - same `ValidateStruct`/`Field`/rule syntax used by existing projects
+  - same `ValidateStruct`/`Field`/rule syntax
   - structured `Issue`/`Errors` with structural path, display field, code,
     message, params and cause
-  - scoped `WithTag(...)` in addition to compatibility `ErrorTag`
+  - rules return `validate.Error` values with code/message/params/cause
+  - scoped `WithTag(...)` field-name selection (defaults to `json`)
   - rules needed by pyrin/Watchbook/Tunebook (`Required`, `Min`, `Max`,
     `Length`/`RuneLength`, `In`/`NotIn`, `Match`, `By`, `When`, `NotNil`,
     `Nil`/`Empty`)

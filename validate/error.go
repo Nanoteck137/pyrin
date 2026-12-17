@@ -20,78 +20,51 @@ const (
 	CodeInvalid  = "invalid"
 )
 
-type Error interface {
-	error
-	Code() string
-	Message() string
-	Params() map[string]any
-	WithMessage(message string) Error
-	WithParams(params map[string]any) Error
+type Error struct {
+	Code    string
+	Message string
+	Params  map[string]any
+	Cause   error
 }
 
-type ErrorObject struct {
-	code    string
-	message string
-	params  map[string]any
-}
-
-func NewError(code, message string) ErrorObject {
-	return ErrorObject{
-		code:    code,
-		message: message,
+func NewError(code, message string) Error {
+	return Error{
+		Code:    code,
+		Message: message,
 	}
 }
 
-func (e ErrorObject) Error() string {
-	return renderMessage(e.message, e.params)
+func (e Error) Error() string {
+	return renderMessage(e.Message, e.Params)
 }
 
-func (e ErrorObject) Code() string {
-	return e.code
+func (e Error) Unwrap() error {
+	return e.Cause
 }
 
-func (e ErrorObject) Message() string {
-	return e.message
-}
-
-func (e ErrorObject) Params() map[string]any {
-	return cloneParams(e.params)
-}
-
-func (e ErrorObject) WithMessage(message string) Error {
-	e.message = message
+func (e Error) WithMessage(message string) Error {
+	e.Message = message
 	return e
 }
 
-func (e ErrorObject) WithParams(params map[string]any) Error {
-	e.params = cloneParams(params)
+func (e Error) WithParams(params map[string]any) Error {
+	e.Params = cloneParams(params)
 	return e
 }
 
-func (e ErrorObject) WithParam(name string, value any) Error {
-	params := cloneParams(e.params)
+func (e Error) WithParam(name string, value any) Error {
+	params := cloneParams(e.Params)
 	if params == nil {
 		params = make(map[string]any)
 	}
 	params[name] = value
-	e.params = params
+	e.Params = params
 	return e
 }
 
-func (e ErrorObject) SetMessage(message string) Error {
-	return e.WithMessage(message)
-}
-
-func (e ErrorObject) SetParams(params map[string]any) Error {
-	return e.WithParams(params)
-}
-
-func (e ErrorObject) AddParam(name string, value any) Error {
-	return e.WithParam(name, value)
-}
-
-func (e ErrorObject) String() string {
-	return e.Error()
+func (e Error) WithCause(err error) Error {
+	e.Cause = err
+	return e
 }
 
 func renderMessage(message string, params map[string]any) string {
@@ -123,12 +96,7 @@ func cloneParams(params map[string]any) map[string]any {
 }
 
 func withParam(err Error, key string, value any) Error {
-	params := cloneParams(err.Params())
-	if params == nil {
-		params = make(map[string]any)
-	}
-	params[key] = value
-	return err.WithParams(params)
+	return err.WithParam(key, value)
 }
 
 // Issue is a single structured validation failure.
@@ -213,11 +181,12 @@ func issuesFromError(err error) []Issue {
 
 	var validationErr Error
 	if errors.As(err, &validationErr) {
-		return []Issue{{
-			Code:    validationErr.Code(),
-			Message: validationErr.Error(),
-			Params:  cloneParams(validationErr.Params()),
-		}}
+		return []Issue{errorToIssue(validationErr)}
+	}
+
+	var validationErrPtr *Error
+	if errors.As(err, &validationErrPtr) && validationErrPtr != nil {
+		return []Issue{errorToIssue(*validationErrPtr)}
 	}
 
 	return []Issue{{
@@ -225,6 +194,15 @@ func issuesFromError(err error) []Issue {
 		Message: err.Error(),
 		Cause:   err,
 	}}
+}
+
+func errorToIssue(err Error) Issue {
+	return Issue{
+		Code:    err.Code,
+		Message: err.Error(),
+		Params:  cloneParams(err.Params),
+		Cause:   err.Cause,
+	}
 }
 
 func prefixIssues(issues []Issue, field string, display string) []Issue {
