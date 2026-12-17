@@ -16,6 +16,9 @@ import (
 type serverGroup struct {
 	router       chi.Router
 	errorHandler func(err error, w http.ResponseWriter, r *http.Request)
+	registry     *routeRegistry
+	prefix       string
+	metadata     GroupMetadata
 }
 
 func (g *serverGroup) Register(handlers ...Handler) {
@@ -42,7 +45,11 @@ func (g *serverGroup) Register(handlers ...Handler) {
 					return
 				}
 
-				writeAPIResult(w, http.StatusOK, data)
+				defaultStatus := h.Status
+				if defaultStatus == 0 {
+					defaultStatus = http.StatusOK
+				}
+				writeAPIResult(w, defaultStatus, data)
 			}
 
 			g.router.Method(
@@ -50,6 +57,17 @@ func (g *serverGroup) Register(handlers ...Handler) {
 				convertPath(h.Path),
 				applyMiddlewares(http.HandlerFunc(handlerFn), h.Middlewares),
 			)
+			g.registry.add(RouteInfo{
+				Name:     h.Name,
+				Method:   h.Method,
+				Path:     joinRoutePaths(g.prefix, h.Path),
+				Kind:     RouteKindApi,
+				Tags:     mergeStringSlices(g.metadata.Tags, h.Tags),
+				Security: mergeStringSlices(g.metadata.Security, h.Security),
+				Status:   h.Status,
+				Raw:      h.Raw,
+				Errors:   append([]ErrorType(nil), h.Errors...),
+			})
 
 		case FormApiHandler:
 			handlerFn := func(w http.ResponseWriter, r *http.Request) {
@@ -83,7 +101,11 @@ func (g *serverGroup) Register(handlers ...Handler) {
 					return
 				}
 
-				writeAPIResult(w, http.StatusOK, data)
+				defaultStatus := h.Status
+				if defaultStatus == 0 {
+					defaultStatus = http.StatusOK
+				}
+				writeAPIResult(w, defaultStatus, data)
 			}
 
 			g.router.Method(
@@ -91,6 +113,17 @@ func (g *serverGroup) Register(handlers ...Handler) {
 				convertPath(h.Path),
 				applyMiddlewares(http.HandlerFunc(handlerFn), h.Middlewares),
 			)
+			g.registry.add(RouteInfo{
+				Name:     h.Name,
+				Method:   h.Method,
+				Path:     joinRoutePaths(g.prefix, h.Path),
+				Kind:     RouteKindForm,
+				Tags:     mergeStringSlices(g.metadata.Tags, h.Tags),
+				Security: mergeStringSlices(g.metadata.Security, h.Security),
+				Status:   h.Status,
+				Raw:      h.Raw,
+				Errors:   append([]ErrorType(nil), h.Errors...),
+			})
 
 		case NormalHandler:
 			handlerFn := func(w http.ResponseWriter, r *http.Request) {
@@ -111,6 +144,16 @@ func (g *serverGroup) Register(handlers ...Handler) {
 				convertPath(h.Path),
 				applyMiddlewares(http.HandlerFunc(handlerFn), h.Middlewares),
 			)
+			g.registry.add(RouteInfo{
+				Name:     h.Name,
+				Method:   h.Method,
+				Path:     joinRoutePaths(g.prefix, h.Path),
+				Kind:     RouteKindNormal,
+				Tags:     mergeStringSlices(g.metadata.Tags, h.Tags),
+				Security: mergeStringSlices(g.metadata.Security, h.Security),
+				Status:   h.Status,
+				Raw:      h.Raw,
+			})
 		}
 	}
 }
@@ -128,6 +171,7 @@ func applyMiddlewares(
 type Server struct {
 	mux          *chi.Mux
 	errorHandler func(err error, w http.ResponseWriter, r *http.Request)
+	registry     *routeRegistry
 }
 
 type ErrorCallback func(err error)
@@ -183,6 +227,7 @@ func NewServer(config *ServerConfig) *Server {
 	server := &Server{
 		mux:          mux,
 		errorHandler: errHandler,
+		registry:     &routeRegistry{},
 	}
 	if config.RegisterHandlers != nil {
 		config.RegisterHandlers(server)
@@ -193,6 +238,19 @@ func NewServer(config *ServerConfig) *Server {
 
 func (s *Server) Start(addr string) error {
 	return http.ListenAndServe(addr, s.mux)
+}
+
+func (s *Server) Handler() http.Handler {
+	return s.mux
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.mux.ServeHTTP(w, r)
+}
+
+// Routes returns a snapshot of all registered route metadata.
+func (s *Server) Routes() []RouteInfo {
+	return s.registry.list()
 }
 
 func (s *Server) Group(
@@ -210,6 +268,8 @@ func (s *Server) Group(
 	return &serverGroup{
 		router:       sub,
 		errorHandler: s.errorHandler,
+		registry:     s.registry,
+		prefix:       prefix,
 	}
 }
 
@@ -228,11 +288,23 @@ func (g *serverGroup) Group(
 	return &serverGroup{
 		router:       sub,
 		errorHandler: g.errorHandler,
+		registry:     g.registry,
+		prefix:       joinRoutePaths(g.prefix, prefix),
+		metadata: GroupMetadata{
+			Tags:     append([]string(nil), g.metadata.Tags...),
+			Security: append([]string(nil), g.metadata.Security...),
+		},
 	}
 }
 
-func (g *serverGroup) WithMetadata(GroupMetadata) Group {
-	return g
+func (g *serverGroup) WithMetadata(metadata GroupMetadata) Group {
+	return &serverGroup{
+		router:       g.router,
+		errorHandler: g.errorHandler,
+		registry:     g.registry,
+		prefix:       g.prefix,
+		metadata:     mergeGroupMetadata(g.metadata, metadata),
+	}
 }
 
 func validateForm(spec *FormSpec, form *multipart.Form) error {

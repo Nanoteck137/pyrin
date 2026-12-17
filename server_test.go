@@ -25,7 +25,7 @@ func serveTestRequest(
 	t.Helper()
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(method, target, nil)
-	server.mux.ServeHTTP(rec, req)
+	server.ServeHTTP(rec, req)
 	return rec
 }
 
@@ -196,5 +196,67 @@ func TestHandlerMiddlewaresOption(t *testing.T) {
 	rec := serveTestRequest(t, server, http.MethodGet, "/middleware")
 	if rec.Header().Get("X-Handler") != "yes" {
 		t.Fatalf("X-Handler = %q", rec.Header().Get("X-Handler"))
+	}
+}
+
+func TestServerRouteMetadata(t *testing.T) {
+	server := newTestServer(t, func(router Router) {
+		api := router.Group("/api").WithMetadata(GroupMetadata{
+			Tags:     []string{"api"},
+			Security: []string{"bearer"},
+		})
+		admin := api.Group("/admin").WithMetadata(GroupMetadata{
+			Tags: []string{"admin"},
+		})
+		admin.Register(Get(
+			"AdminPing",
+			"/ping/:id",
+			Option(
+				WithTags("health"),
+				WithSecurity("api-key"),
+				WithStatus(http.StatusCreated),
+				WithRaw("application/json"),
+				WithErrors("ADMIN_ERROR"),
+			),
+			func(c Context) (any, error) {
+				return map[string]string{"ok": "yes"}, nil
+			},
+		))
+	})
+
+	routes := server.Routes()
+	if len(routes) != 1 {
+		t.Fatalf("routes = %#v, want 1", routes)
+	}
+	route := routes[0]
+	if route.Name != "AdminPing" ||
+		route.Method != http.MethodGet ||
+		route.Path != "/api/admin/ping/:id" ||
+		route.Kind != RouteKindApi ||
+		route.Status != http.StatusCreated ||
+		route.Raw != "application/json" {
+		t.Fatalf("route metadata = %#v", route)
+	}
+	if strings.Join(route.Tags, ",") != "api,admin,health" {
+		t.Fatalf("route tags = %#v", route.Tags)
+	}
+	if strings.Join(route.Security, ",") != "bearer,api-key" {
+		t.Fatalf("route security = %#v", route.Security)
+	}
+	if len(route.Errors) != 1 || route.Errors[0] != "ADMIN_ERROR" {
+		t.Fatalf("route errors = %#v", route.Errors)
+	}
+
+	// Returned metadata must be defensive copies.
+	route.Tags[0] = "mutated"
+	if got := server.Routes()[0].Tags[0]; got != "api" {
+		t.Fatalf("route metadata was mutated: %q", got)
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/ping/1", nil)
+	server.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("Handler status = %d, want 201", rec.Code)
 	}
 }

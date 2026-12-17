@@ -120,10 +120,6 @@ func (r *RouteGroup) Register(handlers ...pyrin.Handler) {
 	for _, h := range handlers {
 		switch h := h.(type) {
 		case pyrin.ApiHandler:
-			if h.Name == "" {
-				continue
-			}
-
 			r.Router.AddRoute(ApiRoute{
 				Name:         h.Name,
 				Path:         joinPaths(r.Prefix, h.Path),
@@ -140,10 +136,6 @@ func (r *RouteGroup) Register(handlers ...pyrin.Handler) {
 				Raw:          h.Raw,
 			})
 		case pyrin.FormApiHandler:
-			if h.Name == "" {
-				continue
-			}
-
 			r.Router.AddRoute(FormApiRoute{
 				Name:         h.Name,
 				Path:         joinPaths(r.Prefix, h.Path),
@@ -160,10 +152,6 @@ func (r *RouteGroup) Register(handlers ...pyrin.Handler) {
 				Raw:          h.Raw,
 			})
 		case pyrin.NormalHandler:
-			if h.Name == "" {
-				continue
-			}
-
 			r.Router.AddRoute(NormalRoute{
 				Name:     h.Name,
 				Path:     joinPaths(r.Prefix, h.Path),

@@ -169,12 +169,15 @@ Added to `pyrin.Group` / route helpers:
 - options: `WithQueryType`, `WithBodyType`, `WithResponseType`, `WithErrors`,
   `WithTags`, `WithSecurity`, `WithStatus`, `WithRaw`, `WithMiddlewares`
 
-Still planned for later phases:
+Implemented validation in `CreateAPISpec` / `APISpec.Validate`:
 
-- validation in `CreateAPISpec`:
-  - duplicate normalized method+path
-  - empty required metadata (when desired)
-  - parameters declared in path are present in `ParamsType`
+- empty endpoint names (`#38`)
+- duplicate endpoint names
+- duplicate normalized `method+path` routes
+- when `ParamsType` is set, path parameters must exist in that type
+- invalid/empty methods and paths
+
+Still planned: stricter required metadata options when desired.
 
 Watchbook can then define `admin := api.Group("/", RequireAdmin)` and use
 `WithMetadata(GroupMetadata{Security: []string{"bearer"}})` to expose auth
@@ -279,13 +282,20 @@ Cross-reference existing pyrin issue: #47 (generate TypeScript form methods).
 
 ## 8. Runtime introspection and testing
 
-Still planned:
+Implemented:
 
-- Expose additional runtime metadata/introspection APIs beyond the server's
-  route registration and `httptest` usable `NewServer` handler.
-- Add context helpers for request-scoped values (auth user, request ID, etc.).
-- Add a spec/client staleness validation mode for CI.
-- Use route metadata to generate endpoint inventories automatically.
+- `Server.ServeHTTP`, `Server.Handler()` for `httptest` usage.
+- Runtime route metadata through `Server.Routes()` / `RouteInfo` with name,
+  method, path, kind, tags, security, status, raw content type and errors.
+- Route metadata inherits nested group prefixes, middleware scope and
+  group/handler metadata.
+- `APISpec.Validate()` and `CreateAPISpec` route validation, plus
+  `pyrin validate <spec>`.
+- Markdown endpoint inventory from `APISpec.MarkdownInventory()` /
+  `SaveMarkdownInventory()` and `pyrin docs <spec>`.
+
+Still planned: context helpers for request-scoped values, reusable test client
+helpers, and a CI staleness check that regenerates spec/clients and compares.
 
 Cross-reference existing pyrin issues: #6 (tests), #22 (SSE), #27 (normal
 handler codegen).
@@ -345,10 +355,15 @@ query/path/header/body/form binding and client generation (`-generate`,
 - [ ] Remaining follow-ups: richer per-endpoint client error unions, body size
       limits, context-aware Go requests.
 
-### Phase 5 — Introspection, testing and docs generation
-- [ ] Runtime route metadata and `httptest` helpers.
-- [ ] Spec validation/test harness and generated endpoint inventory.
-- [ ] Documentation site/OpenAPI page (optional).
+### Phase 5 — Introspection, testing and docs generation (implemented core)
+- [x] Runtime route metadata (`Server.Routes`, `RouteInfo`) and
+      `ServeHTTP`/`Handler` `httptest` support.
+- [x] Spec validation (`APISpec.Validate`, `pyrin validate`) and route
+      validation tests.
+- [x] Generated endpoint inventory (`MarkdownInventory`, `pyrin docs`) and
+      OpenAPI output.
+- [ ] Remaining: request-scoped context helpers, CI staleness check,
+      documentation site/HTML rendering of OpenAPI.
 
 ## Compatibility
 

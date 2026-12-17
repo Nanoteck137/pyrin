@@ -16,7 +16,7 @@ func CreateAPISpec(router *Router, fieldNameFilter NameFilter) (APISpec, error) 
 		Version: APISpecVersion1,
 	}
 
-	if err := validateEndpointNames(router); err != nil {
+	if err := validateRouteMetadata(router); err != nil {
 		return APISpec{}, err
 	}
 
@@ -64,33 +64,11 @@ func CreateAPISpec(router *Router, fieldNameFilter NameFilter) (APISpec, error) 
 		return natural.Less(res.Endpoints[i].Name, res.Endpoints[j].Name)
 	})
 
-	return res, nil
-}
-
-func validateEndpointNames(router *Router) error {
-	seen := make(map[string]struct{})
-	for _, route := range router.Routes {
-		var name string
-		switch route := route.(type) {
-		case ApiRoute:
-			name = route.Name
-		case FormApiRoute:
-			name = route.Name
-		case NormalRoute:
-			name = route.Name
-		default:
-			return fmt.Errorf("unimplemented route type: %T", route)
-		}
-
-		if name == "" {
-			continue
-		}
-		if _, exists := seen[name]; exists {
-			return fmt.Errorf("duplicate endpoint name: %s", name)
-		}
-		seen[name] = struct{}{}
+	if err := res.Validate(); err != nil {
+		return APISpec{}, err
 	}
-	return nil
+
+	return res, nil
 }
 
 func registerRouteTypes(router *Router, registry *TypeRegistry) error {

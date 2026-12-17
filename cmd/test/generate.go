@@ -34,6 +34,11 @@ func generateClients(
 	); err != nil {
 		return fmt.Errorf("save OpenAPI spec: %w", err)
 	}
+	if err := apiSpec.SaveMarkdownInventory(
+		filepath.Join(filepath.Dir(specPath), "API_ENDPOINTS.md"),
+	); err != nil {
+		return fmt.Errorf("save endpoint inventory: %w", err)
+	}
 
 	resolver, err := spark.CreateResolverFromAPISpec(&apiSpec)
 	if err != nil {
