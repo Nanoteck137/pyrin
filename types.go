@@ -37,6 +37,10 @@ type ApiHandler struct {
 	ResponseType any
 	BodyType     any
 	Errors       []ErrorType
+	Tags         []string
+	Security     []string
+	Status       int
+	Raw          string
 	Middlewares  []MiddlewareFunc
 	HandlerFunc  ApiHandlerFunc
 }
@@ -62,6 +66,10 @@ type FormApiHandler struct {
 	ResponseType any
 	Spec         FormSpec
 	Errors       []ErrorType
+	Tags         []string
+	Security     []string
+	Status       int
+	Raw          string
 	Middlewares  []MiddlewareFunc
 	HandlerFunc  ApiHandlerFunc
 }
@@ -74,11 +82,20 @@ type NormalHandler struct {
 	Name        string
 	Method      string
 	Path        string
+	Tags        []string
+	Security    []string
+	Status      int
+	Raw         string
 	Middlewares []MiddlewareFunc
 	HandlerFunc NormalHandlerFunc
 }
 
 func (h NormalHandler) handlerType() {}
+
+type GroupMetadata struct {
+	Tags     []string
+	Security []string
+}
 
 type Router interface {
 	Group(prefix string, middlewares ...MiddlewareFunc) Group
@@ -86,4 +103,6 @@ type Router interface {
 
 type Group interface {
 	Register(handlers ...Handler)
+	Group(prefix string, middlewares ...MiddlewareFunc) Group
+	WithMetadata(metadata GroupMetadata) Group
 }

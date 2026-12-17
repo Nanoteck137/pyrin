@@ -39,6 +39,10 @@ type Endpoint struct {
 	Params   string       `json:"params,omitempty"`
 	Headers  string       `json:"headers,omitempty"`
 	Errors   []string     `json:"errors,omitempty"`
+	Tags     []string     `json:"tags,omitempty"`
+	Security []string     `json:"security,omitempty"`
+	Status   int          `json:"status,omitempty"`
+	Raw      string       `json:"raw,omitempty"`
 	// TODO(patrik): Add form constrains
 }
 

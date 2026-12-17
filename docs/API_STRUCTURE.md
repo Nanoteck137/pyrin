@@ -145,53 +145,59 @@ of using `ExtraOptions.Query: Record<string, string>`.
 
 ## 3. Groups, tags, security and route validation
 
-Add to `pyrin.Group` / route helpers:
+Added to `pyrin.Group` / route helpers:
 
-- nested groups: `group.Group("/series", ...)`
-- group/handler metadata: `Tags []string`, `Security []string` (or generic
-  metadata consumed by generators)
-- group-level middleware/security middleware helpers
-- registration helpers (`Get`, `Post`, `Patch`, `Put`, `Delete`)
+- nested groups: `group.Group("/admin", middlewares...)`
+- group metadata: `group.WithMetadata(pyrin.GroupMetadata{Tags: ..., Security: ...})`
+- handler metadata fields: `Tags`, `Security`, `Status`, `Raw`
+- group middleware inheritance through nesting
+- registration helpers: `pyrin.Get`, `Post`, `Put`, `Patch`, `Delete` with
+  `ApiOption` helpers (`WithQueryType`, `WithBodyType`, `WithResponseType`,
+  `WithErrors`, `WithTags`, `WithSecurity`, `WithStatus`, `WithRaw`,
+  `WithMiddlewares`)
+
+Still planned for later phases:
+
 - validation in `CreateAPISpec`:
-  - duplicate handler names
   - duplicate normalized method+path
   - empty required metadata (when desired)
   - parameters declared in path are present in `ParamsType`
-  - unsupported/duplicate middleware metadata
 
-Watchbook can then define `admin := api.Group("/", RequireAdmin)` and generate
-auth requirements in the spec automatically instead of repeating role checks in
-each handler.
+Watchbook can then define `admin := api.Group("/", RequireAdmin)` and use
+`WithMetadata(GroupMetadata{Security: []string{"bearer"}})` to expose auth
+requirements in the spec instead of repeating role checks in each handler.
 
-Cross-reference existing pyrin issues: #38 (empty names), #40 (duplicate names),
-#41 (handler validation).
+Cross-reference existing pyrin issues: #38 (empty names), #40 (duplicate names —
+done), #41 (handler validation).
 
 ## 4. First-class response handling
 
-Allow handlers to return explicit response semantics instead of forcing
+API handlers can return explicit response semantics instead of forcing
 `NormalHandler`:
 
 ```go
 return pyrin.Created(resource), nil
 return pyrin.NoContent(), nil
 return pyrin.RawResponse{
-    Status:      200,
+    Status:      http.StatusOK,
     ContentType: "video/mp4",
-    Body:        file,
-}
-return pyrin.Stream(headers, reader), nil
+    Reader:      file,
+}, nil
+return pyrin.Raw("text/plain", []byte("hello")), nil
+return pyrin.Stream("application/octet-stream", reader), nil
 ```
 
-Design considerations:
+Implemented behavior:
 
-- Preserve the JSON success/error envelope for normal API handlers.
-- Add response metadata fields (`Status`, `Raw`, `Headers`, etc.) to the spec so
-  clients and docs know a route does not return the JSON envelope.
-- Keep `NormalHandler` for truly untyped/static routes, but let typed routes
-  opt into raw/stream responses without losing route registration metadata.
-- Add built-in helpers for `201 Created`, `202 Accepted`, `204 No Content`,
-  redirects and cookies while retaining access to `http.ResponseWriter` for
-  advanced cases.
+- `Created` returns HTTP 201 with the standard success envelope.
+- `NoContent` returns HTTP 204 with no body.
+- `RawResponse`/`Raw`/`Stream` bypass the JSON envelope and support status,
+  content type, headers, byte bodies and streaming readers.
+- Handler `Status` and `Raw` metadata is emitted in `APISpec.Endpoint`.
+- `NormalHandler` remains available for untyped/static routes.
+
+Still planned: typed helpers for `202 Accepted`, redirects and cookies, plus
+client generation awareness of raw responses.
 
 ## 5. Error model improvements
 
@@ -283,10 +289,11 @@ The `cmd/test` fixture app was also split into focused files
 query/path/header/body/form binding and client generation (`-generate`,
 `-generate-only`).
 
-### Phase 2 — Groups, security metadata, response helper
-- [ ] Nested groups, tags/security metadata, registration helpers.
-- [ ] `Created`/`NoContent`/`RawResponse` response model + spec metadata.
-- [ ] Middleware/auth metadata support.
+### Phase 2 — Groups, security metadata, response helper (implemented)
+- [x] Nested groups, tags/security metadata, registration helpers.
+- [x] `Created`/`NoContent`/`RawResponse` response model + spec metadata.
+- [x] Middleware/auth metadata support via group metadata, handler metadata,
+      and `WithMiddlewares`.
 
 ### Phase 3 — Error model cleanup
 - [ ] Error type default status map / constructors.

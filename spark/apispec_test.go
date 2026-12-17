@@ -126,3 +126,82 @@ func TestCreateAPISpecRejectsDuplicateEndpointNames(t *testing.T) {
 		t.Fatalf("error = %q", err)
 	}
 }
+
+func TestCreateAPISpecGroupMetadataAndHelpers(t *testing.T) {
+	router := &Router{}
+	api := router.Group("/api/v1").WithMetadata(pyrin.GroupMetadata{
+		Tags:     []string{"api"},
+		Security: []string{"bearer"},
+	})
+	admin := api.Group("/admin").WithMetadata(pyrin.GroupMetadata{
+		Tags: []string{"admin"},
+	})
+
+	api.Register(pyrin.Get(
+		"Ping",
+		"/ping",
+		func(c pyrin.Context) (any, error) {
+			return nil, nil
+		},
+		pyrin.WithResponseType(specTestResponse{}),
+	))
+	admin.Register(pyrin.Post(
+		"AdminThing",
+		"/things",
+		func(c pyrin.Context) (any, error) {
+			return nil, nil
+		},
+		pyrin.WithResponseType(specTestResponse{}),
+		pyrin.WithTags("extra"),
+		pyrin.WithSecurity("admin"),
+		pyrin.WithStatus(http.StatusCreated),
+		pyrin.WithRaw("application/json"),
+		pyrin.WithErrors("FORBIDDEN"),
+	))
+
+	spec, err := CreateAPISpec(router, NameFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := make(map[string]Endpoint, len(spec.Endpoints))
+	for _, ep := range spec.Endpoints {
+		byName[ep.Name] = ep
+	}
+
+	ping, ok := byName["Ping"]
+	if !ok {
+		t.Fatal("missing Ping endpoint")
+	}
+	if ping.Path != "/api/v1/ping" {
+		t.Fatalf("Ping path = %q", ping.Path)
+	}
+	if strings.Join(ping.Tags, ",") != "api" {
+		t.Fatalf("Ping tags = %#v", ping.Tags)
+	}
+	if strings.Join(ping.Security, ",") != "bearer" {
+		t.Fatalf("Ping security = %#v", ping.Security)
+	}
+
+	adminThing, ok := byName["AdminThing"]
+	if !ok {
+		t.Fatal("missing AdminThing endpoint")
+	}
+	if adminThing.Path != "/api/v1/admin/things" {
+		t.Fatalf("AdminThing path = %q", adminThing.Path)
+	}
+	if strings.Join(adminThing.Tags, ",") != "api,admin,extra" {
+		t.Fatalf("AdminThing tags = %#v", adminThing.Tags)
+	}
+	if strings.Join(adminThing.Security, ",") != "bearer,admin" {
+		t.Fatalf("AdminThing security = %#v", adminThing.Security)
+	}
+	if adminThing.Status != http.StatusCreated {
+		t.Fatalf("AdminThing status = %d", adminThing.Status)
+	}
+	if adminThing.Raw != "application/json" {
+		t.Fatalf("AdminThing raw = %q", adminThing.Raw)
+	}
+	if strings.Join(adminThing.Errors, ",") != "FORBIDDEN" {
+		t.Fatalf("AdminThing errors = %#v", adminThing.Errors)
+	}
+}

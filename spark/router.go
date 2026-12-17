@@ -37,6 +37,10 @@ type ApiRoute struct {
 	HeadersType  any
 	ResponseType any
 	BodyType     any
+	Tags         []string
+	Security     []string
+	Status       int
+	Raw          string
 }
 
 func (r ApiRoute) routeType() {}
@@ -51,21 +55,30 @@ type FormApiRoute struct {
 	HeadersType  any
 	ResponseType any
 	Spec         pyrin.FormSpec
+	Tags         []string
+	Security     []string
+	Status       int
+	Raw          string
 }
 
 func (r FormApiRoute) routeType() {}
 
 type NormalRoute struct {
-	Name   string
-	Path   string
-	Method string
+	Name     string
+	Path     string
+	Method   string
+	Tags     []string
+	Security []string
+	Status   int
+	Raw      string
 }
 
 func (r NormalRoute) routeType() {}
 
 type RouteGroup struct {
-	Router *Router
-	Prefix string
+	Router   *Router
+	Prefix   string
+	Metadata pyrin.GroupMetadata
 }
 
 func joinPaths(prefix, path string) string {
@@ -76,6 +89,30 @@ func NewRouteGroup(router *Router, prefix string) *RouteGroup {
 	return &RouteGroup{
 		Router: router,
 		Prefix: prefix,
+	}
+}
+
+func (r *RouteGroup) Group(
+	prefix string,
+	middlewares ...pyrin.MiddlewareFunc,
+) pyrin.Group {
+	return &RouteGroup{
+		Router:   r.Router,
+		Prefix:   joinPaths(r.Prefix, prefix),
+		Metadata: cloneGroupMetadata(r.Metadata),
+	}
+}
+
+func (r *RouteGroup) WithMetadata(
+	metadata pyrin.GroupMetadata,
+) pyrin.Group {
+	return &RouteGroup{
+		Router: r.Router,
+		Prefix: r.Prefix,
+		Metadata: pyrin.GroupMetadata{
+			Tags:     mergeStrings(r.Metadata.Tags, metadata.Tags),
+			Security: mergeStrings(r.Metadata.Security, metadata.Security),
+		},
 	}
 }
 
@@ -97,6 +134,10 @@ func (r *RouteGroup) Register(handlers ...pyrin.Handler) {
 				HeadersType:  h.HeadersType,
 				ResponseType: h.ResponseType,
 				BodyType:     h.BodyType,
+				Tags:         mergeStrings(r.Metadata.Tags, h.Tags),
+				Security:     mergeStrings(r.Metadata.Security, h.Security),
+				Status:       h.Status,
+				Raw:          h.Raw,
 			})
 		case pyrin.FormApiHandler:
 			if h.Name == "" {
@@ -113,6 +154,10 @@ func (r *RouteGroup) Register(handlers ...pyrin.Handler) {
 				HeadersType:  h.HeadersType,
 				ResponseType: h.ResponseType,
 				Spec:         h.Spec,
+				Tags:         mergeStrings(r.Metadata.Tags, h.Tags),
+				Security:     mergeStrings(r.Metadata.Security, h.Security),
+				Status:       h.Status,
+				Raw:          h.Raw,
 			})
 		case pyrin.NormalHandler:
 			if h.Name == "" {
@@ -120,10 +165,39 @@ func (r *RouteGroup) Register(handlers ...pyrin.Handler) {
 			}
 
 			r.Router.AddRoute(NormalRoute{
-				Name:   h.Name,
-				Path:   joinPaths(r.Prefix, h.Path),
-				Method: h.Method,
+				Name:     h.Name,
+				Path:     joinPaths(r.Prefix, h.Path),
+				Method:   h.Method,
+				Tags:     mergeStrings(r.Metadata.Tags, h.Tags),
+				Security: mergeStrings(r.Metadata.Security, h.Security),
+				Status:   h.Status,
+				Raw:      h.Raw,
 			})
 		}
 	}
+}
+
+func cloneGroupMetadata(metadata pyrin.GroupMetadata) pyrin.GroupMetadata {
+	return pyrin.GroupMetadata{
+		Tags:     append([]string(nil), metadata.Tags...),
+		Security: append([]string(nil), metadata.Security...),
+	}
+}
+
+func mergeStrings(groups ...[]string) []string {
+	var res []string
+	seen := make(map[string]struct{})
+	for _, values := range groups {
+		for _, value := range values {
+			if value == "" {
+				continue
+			}
+			if _, exists := seen[value]; exists {
+				continue
+			}
+			seen[value] = struct{}{}
+			res = append(res, value)
+		}
+	}
+	return res
 }

@@ -20,28 +20,23 @@ func registerRoutes(router pyrin.Router) {
 		},
 	})
 
-	api := router.Group("/api/v1")
+	api := router.Group("/api/v1").WithMetadata(pyrin.GroupMetadata{
+		Tags: []string{"test"},
+	})
 	api.Register(
-		pyrin.ApiHandler{
-			Name:         "Health",
-			Method:       http.MethodGet,
-			Path:         "/health",
-			ResponseType: HealthResponse{},
-			HandlerFunc: func(c pyrin.Context) (any, error) {
+		pyrin.Get(
+			"Health",
+			"/health",
+			func(c pyrin.Context) (any, error) {
 				return HealthResponse{Status: "ok"}, nil
 			},
-		},
-		pyrin.ApiHandler{
-			Name:         "Echo",
-			Method:       http.MethodPost,
-			Path:         "/echo/:id",
-			QueryType:    EchoQuery{},
-			ParamsType:   EchoParams{},
-			HeadersType:  EchoHeaders{},
-			BodyType:     EchoBody{},
-			ResponseType: EchoResponse{},
-			Errors:       []pyrin.ErrorType{errEchoNotFound},
-			HandlerFunc: func(c pyrin.Context) (any, error) {
+			pyrin.WithResponseType(HealthResponse{}),
+			pyrin.WithTags("system"),
+		),
+		pyrin.Post(
+			"Echo",
+			"/echo/:id",
+			func(c pyrin.Context) (any, error) {
 				params, err := pyrin.Params[EchoParams](c)
 				if err != nil {
 					return nil, err
@@ -89,12 +84,20 @@ func registerRoutes(router pyrin.Router) {
 					Payload:   body.Payload,
 				}, nil
 			},
-		},
+			pyrin.WithQueryType(EchoQuery{}),
+			pyrin.WithParamsType(EchoParams{}),
+			pyrin.WithHeadersType(EchoHeaders{}),
+			pyrin.WithBodyType(EchoBody{}),
+			pyrin.WithResponseType(EchoResponse{}),
+			pyrin.WithErrors(errEchoNotFound),
+			pyrin.WithTags("echo"),
+		),
 		pyrin.FormApiHandler{
 			Name:         "Upload",
 			Method:       http.MethodPost,
 			Path:         "/upload",
 			ResponseType: UploadResponse{},
+			Status:       http.StatusCreated,
 			Spec: pyrin.FormSpec{
 				BodyType: UploadBody{},
 				Files: map[string]pyrin.FormFileSpec{
@@ -124,7 +127,7 @@ func registerRoutes(router pyrin.Router) {
 					})
 				}
 
-				return res, nil
+				return pyrin.Created(res), nil
 			},
 		},
 	)

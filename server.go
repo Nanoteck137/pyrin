@@ -42,7 +42,7 @@ func (g *serverGroup) Register(handlers ...Handler) {
 					return
 				}
 
-				writeJSON(w, http.StatusOK, SuccessResponse(data))
+				writeAPIResult(w, http.StatusOK, data)
 			}
 
 			g.router.Method(
@@ -83,7 +83,7 @@ func (g *serverGroup) Register(handlers ...Handler) {
 					return
 				}
 
-				writeJSON(w, http.StatusOK, SuccessResponse(data))
+				writeAPIResult(w, http.StatusOK, data)
 			}
 
 			g.router.Method(
@@ -207,6 +207,28 @@ func (s *Server) Group(
 		router:       sub,
 		errorHandler: s.errorHandler,
 	}
+}
+
+func (g *serverGroup) Group(
+	prefix string,
+	middlewares ...MiddlewareFunc,
+) Group {
+	sub := chi.NewRouter()
+
+	for _, middleware := range middlewares {
+		sub.Use(middleware)
+	}
+
+	g.router.Mount(prefix, sub)
+
+	return &serverGroup{
+		router:       sub,
+		errorHandler: g.errorHandler,
+	}
+}
+
+func (g *serverGroup) WithMetadata(GroupMetadata) Group {
+	return g
 }
 
 func validateForm(spec *FormSpec, form *multipart.Form) error {

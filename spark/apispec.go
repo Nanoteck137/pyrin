@@ -223,6 +223,10 @@ func buildEndpoint(route Route, getTypeName typeNameLookup) (Endpoint, error) {
 			Params:   paramsType,
 			Headers:  headersType,
 			Errors:   errorTypeStrings(route.ErrorTypes),
+			Tags:     route.Tags,
+			Security: route.Security,
+			Status:   route.Status,
+			Raw:      route.Raw,
 		}, nil
 	case FormApiRoute:
 		responseType, err := getTypeName(route.ResponseType)
@@ -261,13 +265,21 @@ func buildEndpoint(route Route, getTypeName typeNameLookup) (Endpoint, error) {
 			Params:   paramsType,
 			Headers:  headersType,
 			Errors:   errorTypeStrings(route.ErrorTypes),
+			Tags:     route.Tags,
+			Security: route.Security,
+			Status:   route.Status,
+			Raw:      route.Raw,
 		}, nil
 	case NormalRoute:
 		return Endpoint{
-			Type:   EndpointTypeNormal,
-			Name:   route.Name,
-			Method: route.Method,
-			Path:   route.Path,
+			Type:     EndpointTypeNormal,
+			Name:     route.Name,
+			Method:   route.Method,
+			Path:     route.Path,
+			Tags:     route.Tags,
+			Security: route.Security,
+			Status:   route.Status,
+			Raw:      route.Raw,
 		}, nil
 	default:
 		panic(fmt.Sprintf("unimplemented route type: %T", route))
