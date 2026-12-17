@@ -5,11 +5,10 @@
     nixpkgs.url      = "github:NixOS/nixpkgs/nixos-unstable";
     flake-utils.url  = "github:numtide/flake-utils";
 
-    devtools.url     = "github:nanoteck137/devtools";
-    devtools.inputs.nixpkgs.follows = "nixpkgs";
+    versionctl.url = "github:nanoteck137/versionctl/0.3.0";
   };
 
-  outputs = { self, nixpkgs, flake-utils, devtools, ... }:
+  outputs = { self, nixpkgs, flake-utils, ... }@inputs:
     flake-utils.lib.eachDefaultSystem (system:
       let
         overlays = [];
@@ -33,8 +32,6 @@
 
           vendorHash = "sha256-Hjs3JLRwBiHk9oIsKppbmThqyWyLrQkBAEpzzVmaj4k=";
         };
-
-        tools = devtools.packages.${system};
       in
       {
         packages.default = pyrin;
@@ -44,7 +41,8 @@
           buildInputs = with pkgs; [
             go
             gopls
-            tools.publishVersion
+
+            inputs.versionctl.packages.${system}.default
           ];
         };
       }
