@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/nanoteck137/validate"
+	"github.com/nanoteck137/pyrin/validate"
 )
 
 func newTestContext(

@@ -3,7 +3,7 @@ package main
 import (
 	"strings"
 
-	"github.com/nanoteck137/validate"
+	"github.com/nanoteck137/pyrin/validate"
 )
 
 type EchoQuery struct {

@@ -2,12 +2,13 @@ package pyrin
 
 import (
 	"encoding"
+	"errors"
 	"fmt"
 	"reflect"
 	"strconv"
 	"strings"
 
-	"github.com/nanoteck137/validate"
+	"github.com/nanoteck137/pyrin/validate"
 )
 
 var textUnmarshalerType = reflect.TypeOf((*encoding.TextUnmarshaler)(nil)).Elem()
@@ -259,9 +260,16 @@ func validateRequest(value any) error {
 	}
 
 	extra := make(map[string]string)
-	if e, ok := err.(validate.Errors); ok {
-		for k, v := range e {
-			extra[k] = v.Error()
+	var issues *validate.Errors
+	if errors.As(err, &issues) {
+		for _, issue := range issues.Issues {
+			key := issue.Field
+			if key == "" {
+				key = "validation"
+			}
+			if _, exists := extra[key]; !exists {
+				extra[key] = issue.Message
+			}
 		}
 	} else {
 		extra["validation"] = err.Error()

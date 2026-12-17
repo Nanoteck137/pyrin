@@ -233,10 +233,20 @@ Implemented:
 - Declared endpoint errors (`Errors`/`WithErrors`) are emitted in
   `APISpec.Endpoint.Errors`.
 
+- First-party validation package at `pyrin/validate` replacing the
+  `github.com/nanoteck137/validate` fork:
+  - same `ValidateStruct`/`Field`/rule syntax used by existing projects
+  - structured `Issue`/`Errors` with structural path, display field, code,
+    message, params and cause
+  - scoped `WithTag(...)` in addition to compatibility `ErrorTag`
+  - rules needed by pyrin/Watchbook/Tunebook (`Required`, `Min`, `Max`,
+    `Length`/`RuneLength`, `In`/`NotIn`, `Match`, `By`, `When`, `NotNil`,
+    `Nil`/`Empty`)
+
 Still planned: typed client error mapping and request ID/correlation hooks.
 
 Cross-reference existing pyrin issues: #44 (error handling from handlers),
-#46 (validation error structures).
+#46 (validation error structures), #50 (pyrin/validate package).
 
 ## 6. Pagination and query conventions
 
