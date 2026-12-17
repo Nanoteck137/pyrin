@@ -41,6 +41,7 @@
           buildInputs = with pkgs; [
             go
             gopls
+            just
 
             inputs.versionctl.packages.${system}.default
           ];
