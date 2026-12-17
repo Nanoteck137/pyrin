@@ -133,26 +133,30 @@ type Server struct {
 type ErrorCallback func(err error)
 
 func errorHandler(err error, w http.ResponseWriter, r *http.Request, errorCallback ErrorCallback) {
-	switch e := err.(type) {
-	case *Error:
+	var apiErr *Error
+	if errors.As(err, &apiErr) {
 		if errorCallback != nil {
-			errorCallback(e)
+			errorCallback(err)
 		}
 
-		writeJSON(w, e.Code, ErrorResponse(*e))
-	case *NoContentError:
-		w.WriteHeader(e.Code)
-	default:
-		if errorCallback != nil {
-			errorCallback(e)
-		}
-
-		writeJSON(w, http.StatusInternalServerError, ErrorResponse(Error{
-			Code:    http.StatusInternalServerError,
-			Type:    ErrTypeUnknownError,
-			Message: "Internal Server Error",
-		}))
+		writeJSON(w, apiErr.Code, ErrorResponse(*apiErr))
+		return
 	}
+
+	var noContentErr *NoContentError
+	if errors.As(err, &noContentErr) {
+		w.WriteHeader(noContentErr.Code)
+		return
+	}
+
+	if errorCallback != nil {
+		errorCallback(err)
+	}
+	writeJSON(w, http.StatusInternalServerError, ErrorResponse(Error{
+		Code:    http.StatusInternalServerError,
+		Type:    ErrTypeUnknownError,
+		Message: "Internal Server Error",
+	}))
 }
 
 type ServerConfig struct {

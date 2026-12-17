@@ -72,6 +72,7 @@ func bindStruct[T any](
 	}
 
 	extra := make(map[string]string)
+	var firstErr error
 	typ := rv.Type()
 	for i := 0; i < typ.NumField(); i++ {
 		sf := typ.Field(i)
@@ -104,17 +105,23 @@ func bindStruct[T any](
 		if fv.Kind() == reflect.Slice {
 			if err := setBindSlice(fv, values); err != nil {
 				extra[name] = err.Error()
+				if firstErr == nil {
+					firstErr = err
+				}
 			}
 			continue
 		}
 
 		if err := setBindValue(fv, values[0]); err != nil {
 			extra[name] = err.Error()
+			if firstErr == nil {
+				firstErr = err
+			}
 		}
 	}
 
 	if len(extra) > 0 {
-		return res, ValidationError(extra)
+		return res, ValidationError(extra).WithCause(firstErr)
 	}
 
 	target := any(&res)
@@ -239,5 +246,5 @@ func validateRequest(value any) error {
 		extra["validation"] = err.Error()
 	}
 
-	return ValidationError(extra)
+	return ValidationError(extra).WithCause(err)
 }

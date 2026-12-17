@@ -214,14 +214,22 @@ client generation awareness of raw responses.
 
 ## 5. Error model improvements
 
-- Give `ErrorType` a default HTTP status mapping, or provide typed constructors
-  (`pyrin.BadRequest(...)`, `pyrin.Conflict(...)`, etc.).
-- Preserve the original cause for server logs while returning safe client error
-  fields (resolve the `TODO` in `error.go`).
-- Make `Body[T]`, `Query[T]`, `Params[T]` and `Headers[T]` return structured
-  `ValidationError` extras instead of raw decode/strconv errors becoming `500`.
-- Emit declared `Errors` into the spec and use them in generated clients.
-- Add request ID/correlation hook support (optional).
+Implemented:
+
+- `ErrorType.DefaultStatus()` maps built-in error types to HTTP statuses.
+- Typed constructors: `BadRequest`, `Unauthorized`, `Forbidden`, `NotFound`,
+  `Conflict`, `UnprocessableEntity`, `InternalServerError`, `NewError`,
+  `NewErrorf`, and `WrapError`.
+- `Error` supports `WithCause`, `WithExtra`, `Unwrap`, and `Cause`; causes are
+  preserved for logging/tests but never serialized in error responses.
+- `errorHandler` uses `errors.As`, so wrapped `*Error` values still map to the
+  correct HTTP status and callback.
+- `Body[T]`, `Query[T]`, `Params[T]` and `Headers[T]` return structured
+  `ValidationError` extras and preserve parse/validation causes.
+- Declared endpoint errors (`Errors`/`WithErrors`) are emitted in
+  `APISpec.Endpoint.Errors`.
+
+Still planned: typed client error mapping and request ID/correlation hooks.
 
 Cross-reference existing pyrin issues: #44 (error handling from handlers),
 #46 (validation error structures).
@@ -308,10 +316,12 @@ query/path/header/body/form binding and client generation (`-generate`,
 - [x] Middleware/auth metadata support via group metadata, handler metadata,
       and `WithMiddlewares`.
 
-### Phase 3 — Error model cleanup
-- [ ] Error type default status map / constructors.
-- [ ] Preserve error causes; unify validation errors across all binders.
-- [ ] Emit declared errors and map them in clients.
+### Phase 3 — Error model cleanup (implemented core)
+- [x] Error type default status map / constructors.
+- [x] Preserve error causes; unify validation errors across all binders.
+- [x] Declare endpoint errors in `APISpec` (`Errors` / `WithErrors`).
+- [ ] Typed client error mapping and request ID/correlation hooks (moved to
+      client generation phase).
 
 ### Phase 4 — Form, OpenAPI and client generation
 - [ ] Typed multipart request model and client form helpers.

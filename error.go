@@ -5,8 +5,6 @@ import (
 	"net/http"
 )
 
-// TODO(patrik): Capture the original error when returning api errors
-
 const (
 	ErrTypeUnknownError        ErrorType = "UNKNOWN_ERROR"
 	ErrTypeRouteNotFound       ErrorType = "ROUTE_NOT_FOUND"
@@ -31,6 +29,25 @@ func (e ErrorType) String() string {
 	return string(e)
 }
 
+var defaultErrorStatus = map[ErrorType]int{
+	ErrTypeUnknownError:        http.StatusInternalServerError,
+	ErrTypeRouteNotFound:       http.StatusNotFound,
+	ErrTypeValidationError:     http.StatusBadRequest,
+	ErrTypeFormValidationError: http.StatusBadRequest,
+	ErrTypeEmptyBody:           http.StatusBadRequest,
+	ErrTypeBadContentType:      http.StatusBadRequest,
+}
+
+// DefaultStatus returns the default HTTP status code for this error type.
+// Custom error types should use one of the typed constructors (or set Code
+// explicitly) when their default is not 500.
+func (e ErrorType) DefaultStatus() int {
+	if code, exists := defaultErrorStatus[e]; exists {
+		return code
+	}
+	return http.StatusInternalServerError
+}
+
 type NoContentError struct {
 	Code int `json:"code"`
 }
@@ -44,10 +61,103 @@ type Error struct {
 	Type    ErrorType `json:"type"`
 	Message string    `json:"message"`
 	Extra   any       `json:"extra,omitempty"`
+
+	cause error
 }
 
 func (e *Error) Error() string {
 	return e.Message
+}
+
+func (e *Error) Unwrap() error {
+	return e.cause
+}
+
+func (e *Error) Cause() error {
+	return e.cause
+}
+
+// WithCause attaches an internal error cause. The cause is available through
+// errors.Is/errors.As and Unwrap, but is never serialized to clients.
+func (e *Error) WithCause(err error) *Error {
+	e.cause = err
+	return e
+}
+
+// WithExtra attaches structured extra error details.
+func (e *Error) WithExtra(extra any) *Error {
+	e.Extra = extra
+	return e
+}
+
+func NewError(errorType ErrorType, message string) *Error {
+	if message == "" {
+		message = errorType.String()
+	}
+	return &Error{
+		Code:    errorType.DefaultStatus(),
+		Type:    errorType,
+		Message: message,
+	}
+}
+
+func NewErrorf(
+	errorType ErrorType,
+	format string,
+	args ...any,
+) *Error {
+	return NewError(errorType, fmt.Sprintf(format, args...))
+}
+
+func WrapError(errorType ErrorType, message string, cause error) *Error {
+	return NewError(errorType, message).WithCause(cause)
+}
+
+func BadRequest(errorType ErrorType, message string) *Error {
+	return newStatusError(http.StatusBadRequest, errorType, message)
+}
+
+func Unauthorized(errorType ErrorType, message string) *Error {
+	return newStatusError(http.StatusUnauthorized, errorType, message)
+}
+
+func Forbidden(errorType ErrorType, message string) *Error {
+	return newStatusError(http.StatusForbidden, errorType, message)
+}
+
+func NotFound(errorType ErrorType, message string) *Error {
+	return newStatusError(http.StatusNotFound, errorType, message)
+}
+
+func Conflict(errorType ErrorType, message string) *Error {
+	return newStatusError(http.StatusConflict, errorType, message)
+}
+
+func UnprocessableEntity(errorType ErrorType, message string) *Error {
+	return newStatusError(
+		http.StatusUnprocessableEntity,
+		errorType,
+		message,
+	)
+}
+
+func InternalServerError(errorType ErrorType, message string) *Error {
+	return newStatusError(
+		http.StatusInternalServerError,
+		errorType,
+		message,
+	)
+}
+
+func newStatusError(code int, errorType ErrorType, message string) *Error {
+	if message == "" {
+		message = errorType.String()
+	}
+	return &Error{
+		Code:    code,
+		Type:    errorType,
+		Message: message,
+	}
 }
 
 type Response struct {
@@ -71,45 +181,28 @@ func ErrorResponse(err Error) Response {
 }
 
 func RouteNotFound() *Error {
-	return &Error{
-		Code:    http.StatusNotFound,
-		Type:    ErrTypeRouteNotFound,
-		Message: "Route not found",
-	}
+	return NewError(ErrTypeRouteNotFound, "Route not found")
 }
 
 func ValidationError(extra any) *Error {
-	return &Error{
-		Code:    http.StatusBadRequest,
-		Type:    ErrTypeValidationError,
-		Message: "Validation error",
-		Extra:   extra,
-	}
+	return NewError(ErrTypeValidationError, "Validation error").
+		WithExtra(extra)
 }
 
 func FormValidationError(extra any) *Error {
-	return &Error{
-		Code:    http.StatusBadRequest,
-		Type:    ErrTypeFormValidationError,
-		Message: "Form Validation error",
-		Extra:   extra,
-	}
+	return NewError(ErrTypeFormValidationError, "Form Validation error").
+		WithExtra(extra)
 }
 
 func EmptyBody() *Error {
-	return &Error{
-		Code:    http.StatusBadRequest,
-		Type:    ErrTypeEmptyBody,
-		Message: "Empty body",
-	}
+	return NewError(ErrTypeEmptyBody, "Empty body")
 }
 
 func BadContentType(expected string) *Error {
-	return &Error{
-		Code:    http.StatusBadRequest,
-		Type:    ErrTypeBadContentType,
-		Message: "Bad Content-Type expected: " + expected,
-	}
+	return NewError(
+		ErrTypeBadContentType,
+		"Bad Content-Type expected: "+expected,
+	)
 }
 
 func NoContentNotFound() *NoContentError {

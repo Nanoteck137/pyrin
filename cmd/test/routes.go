@@ -69,11 +69,10 @@ func registerRoutes(router pyrin.Router) {
 				}
 
 				if params.ID == "missing" {
-					return nil, &pyrin.Error{
-						Code:    http.StatusNotFound,
-						Type:    errEchoNotFound,
-						Message: "echo item not found",
-					}
+					return nil, pyrin.NotFound(
+						errEchoNotFound,
+						"echo item not found",
+					)
 				}
 
 				include := query.Include

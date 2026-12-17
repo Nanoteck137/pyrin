@@ -95,7 +95,7 @@ func Body[T any](c Context) (T, error) {
 	if err != nil {
 		return res, ValidationError(map[string]string{
 			"body": err.Error(),
-		})
+		}).WithCause(err)
 	}
 
 	var trailing any
@@ -105,7 +105,7 @@ func Body[T any](c Context) (T, error) {
 		}
 		return res, ValidationError(map[string]string{
 			"body": err.Error(),
-		})
+		}).WithCause(err)
 	}
 
 	if err := validateRequest(&res); err != nil {
