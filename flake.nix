@@ -30,7 +30,7 @@
             "-X github.com/nanoteck137/pyrin/cmd/pyrin/cli.Commit=${self.dirtyRev or self.rev or "no-commit"}"
           ];
 
-          vendorHash = "sha256-Hjs3JLRwBiHk9oIsKppbmThqyWyLrQkBAEpzzVmaj4k=";
+          vendorHash = "sha256-tS+FtkAX+y5wmgpCV7dglBr0WaLFhMfQs7nkWpA42/s=";
         };
       in
       {
